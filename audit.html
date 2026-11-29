@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Upwork API Review</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 system-ui}body{max-width:920px;margin:18px auto;padding:0 16px}h1{font-size:21px;margin:0}p{margin:6px 0 12px}button,select{font:inherit;padding:5px 10px}button{cursor:pointer}nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#state{font-weight:600}details{border-top:1px solid #8886;padding:8px 0}summary{cursor:pointer;overflow-wrap:anywhere}pre{font:12px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere}small{color:GrayText}button:disabled{cursor:default}
+</style>
+<h1>Upwork API Review</h1><p>Inspect one tab for up to 10 minutes. Start, then use Upwork normally. No polling, replay, or background capture.</p>
+<nav><button id="start">Start capture</button><button id="stop" disabled>Stop</button><button id="save" disabled>Export JSON</button><button id="clear" disabled>Clear</button>
+<label>Show <select id="filter"><option>All</option><option>Notifications</option><option>Jobs</option><option>Proposals</option><option>Other</option></select></label></nav>
+<p id="state" role="status">Off · No requests captured.</p><main id="list"></main>
+<small>In memory until DevTools closes. Export before closing. Only first-party HTTP API traffic visible to this tab; not push or WebSocket messages. No raw bodies, request data, personal text or IDs in the report.</small>
+<script src="audit-schema.js"></script><script src="audit-panel.js"></script></html>

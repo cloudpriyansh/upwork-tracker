@@ -1,0 +1,58 @@
+.seven-day-post-time {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-seven-day-proposal] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .75rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: .6rem 0;
+  padding: .4rem .7rem;
+  border: 1px solid color-mix(in srgb,currentColor 22%,transparent);
+  border-inline-start: 4px solid var(--inbox-mark,#808a87);
+  border-radius: 7px;
+  font: 500 13px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+[data-seven-day-proposal] > strong { font: 700 15px/1.35 system-ui,sans-serif; }
+[data-seven-day-proposal="count"] { --inbox-mark:#15966e; }
+[data-seven-day-proposal="stage"] { --inbox-mark:#7783df; }
+[data-seven-day-proposal="review"] { --inbox-mark:#ae843f; }
+.seven-day-job-new {
+  box-shadow: inset 5px 0 #19a56c !important;
+  background-image: linear-gradient(95deg, #20b87820, #20b87806) !important;
+}
+.seven-day-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-inline-end: .5rem;
+  vertical-align: middle;
+}
+.seven-day-marker > span {
+  padding: .15rem .4rem;
+  border-radius: .35rem;
+  background: #096345;
+  color: white;
+  font: 700 11px/1.35 system-ui,sans-serif;
+  letter-spacing: .04em;
+}
+.seven-day-marker > button {
+  position: relative;
+  z-index: 1;
+  padding: .15rem .55rem;
+  border: 1px solid #548872;
+  border-radius: 1rem;
+  background: #f3fbf6;
+  color: #174c37;
+  font: 600 12px/1.5 system-ui,sans-serif;
+  cursor: pointer;
+}
+.seven-day-marker > button:hover { background: #ddf3e6; }
+.seven-day-marker > button:focus-visible { outline: 2px solid #248258; outline-offset: 2px; }

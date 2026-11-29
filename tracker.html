@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job tracker</title><link rel="stylesheet" href="tracker.css"></head>
+<body>
+<header><small>UPWORK · LOCAL TRACKER</small><h1><span id="total">…</span> new jobs</h1><p>Last 7 days · updates when Upwork loads a feed.</p></header>
+<button type="button" id="match-banner" hidden></button>
+<div class="controls"><label>Feed <select id="feed"><option value="">Both feeds</option><option value="best-matches">Best Matches</option><option value="most-recent">Most Recent</option></select></label>
+<nav aria-label="Unread jobs"><button id="all" aria-pressed="true">All new</button><button id="matches" aria-pressed="false">Watch matches</button></nav></div>
+<details id="settings"><summary>Watch keywords &amp; alerts</summary><form id="form"><label for="terms">Match any term in the title, skills or description.</label><textarea id="terms" rows="2" placeholder="n8n, voice agent, Shopify"></textarea><small>Separate with commas. Up to 20 terms.</small><button>Save keywords</button></form>
+<label><input type="checkbox" id="alerts" aria-describedby="alert-info" disabled> Highlight and notify me about new matches</label>
+<p id="alert-info"><small>Save keywords, then turn alerts on. Alerts can arrive from an open feed in another tab, but only when Upwork loads jobs itself.</small></p>
+<div class="desktop-check"><button type="button" id="test-alert">Test desktop alert</button>
+<small id="test-result" role="status"></small><small id="last-delivery"></small>
+<small>Missing a Mac banner? In System Settings → Notifications → Google Chrome, allow desktop notifications and select Persistent. Check Focus too.</small></div></details>
+<section><div class="bar"><strong id="shown">New jobs</strong><button id="mark" disabled>Mark shown seen</button></div>
+<div id="list"></div><button id="more" hidden>Show more saved jobs</button></section>
+<footer><b>Last observed</b><div id="visits"></div></footer><p id="status" role="status" aria-live="polite"></p>
+<script src="tracking.js"></script><script src="tracker.js"></script></body></html>

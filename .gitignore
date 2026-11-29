@@ -1,0 +1,8 @@
+/.references/
+/node_modules/
+.DS_Store
+.env
+.env.*
+*.har
+*.jsonl
+*.log

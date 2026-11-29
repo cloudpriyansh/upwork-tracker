@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Seven Day Job Inbox",
+  "version": "1.19.0",
+  "devtools_page": "audit-devtools.html",
+  "description": "Seven-day feed inbox with a local lifetime archive of observed jobs.",
+  "permissions": ["storage", "unlimitedStorage"],
+  "optional_permissions": ["notifications"],
+  "background": { "service_worker": "store.js" },
+  "action": { "default_title": "Job tracker", "default_popup": "tracker.html" },
+  "content_scripts": [{
+    "matches": ["https://www.upwork.com/*"],
+    "js": ["post-time.js", "notices.js", "proposal-page.js", "proposal.js"],
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://www.upwork.com/nx/find-work*", "https://www.upwork.com/jobs/*", "https://www.upwork.com/freelance-jobs/apply/*", "https://www.upwork.com/nx/search/jobs*", "https://www.upwork.com/nx/save-jobs*", "https://www.upwork.com/ab/notifications*"],
+    "js": ["insights.js", "feed-times.js"],
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://www.upwork.com/*"],
+    "js": ["feed-wire.js"],
+    "world": "MAIN",
+    "run_at": "document_start"
+  }, {
+    "matches": ["https://www.upwork.com/nx/find-work*", "https://www.upwork.com/jobs/*", "https://www.upwork.com/freelance-jobs/apply/*", "https://www.upwork.com/nx/search/jobs*", "https://www.upwork.com/nx/save-jobs*", "https://www.upwork.com/ab/notifications*"],
+    "js": ["tracking.js", "insights-ui.js", "feed-badges.js", "feed.js"],
+    "css": ["feed-badges.css"],
+    "run_at": "document_idle"
+  }, {
+    "matches": ["https://www.upwork.com/*"],
+    "js": ["details.js"],
+    "run_at": "document_idle"
+  }]
+}
