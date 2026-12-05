@@ -8,6 +8,54 @@
   const silent=(op,data)=>send(op,data).catch(()=>{});
   const el=(tag,txt)=>Object.assign(document.createElement(tag),{textContent:txt||''});
   const fmt=v=>v?new Date(v).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}):'Not reported';
+  const clock=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+  const compactTime=v=>Number.isFinite(v)&&v>0?clock.format(v):'Not reported';
+  function activityText(s,format){
+    if(s.kind==='view'){
+      const states=s.before&&s.after?ProposalPage.viewState(s.before,format)+' → '+ProposalPage.viewState(s.after,format):
+        !s.estimated&&s.to?'New view: '+format(s.to):'Previous view time not recorded';
+      return [states,s.observedAt?'Detected '+format(s.observedAt):''];
+    }
+    if(s.kind==='review')return [s.from&&s.to?format(s.from)+' → '+format(s.to):'',s.observedAt?'Detected '+format(s.observedAt):''];
+    if(s.kind==='ownView')return ['Unopened → Viewed',s.observedAt||s.at?'First seen '+format(s.observedAt||s.at):''];
+    const before=s.beforeAt?format(s.beforeAt):'',after=s.afterAt||s.at?format(s.afterAt||s.at):'';
+    return [s.detail,before&&after&&before!==after?'Snapshots '+before+' → '+after:after?'Snapshot '+after:''];
+  }
+  const currentSignals=r=>(r.activity||[]).filter(x=>x.at>Date.now()-48*3600000);
+  const activityLine=(s,format)=>[s.label,...activityText(s,format)].filter(Boolean).join(' · ');
+  const paintedActivity=new WeakMap();
+  function renderActivity(chip,signals,hire,zero){
+    chip.hidden=!hire&&!zero&&!signals.length;
+    const signature=JSON.stringify(hire||zero||signals);if(paintedActivity.get(chip)===signature)return;
+    paintedActivity.set(chip,signature);
+    chip.classList.toggle('seven-day-proposal-hired',!!hire);
+    chip.classList.toggle('seven-day-proposal-zero',!hire&&!!zero);
+    if(hire){
+      const count=hire.n+' '+(hire.n===1?'hire':'hires');
+      chip.title='Upwork reported '+count+' on this job. Saved '+fmt(hire.at)+'. This flag does not expire.';
+      chip.replaceChildren(el('strong','Hire recorded · '+count+' seen'),el('small',' · Saved '+compactTime(hire.at)));
+      return;
+    }
+    if(zero){
+      chip.title='Saved job counts are all zero: opened, shortlisted, archived, invites, interviews, offers and hires.'+
+        (zero==='stage'?' Upwork only supplied the current Opened stage, not lifetime opens.':' Upwork reported zero lifetime opens.');
+      chip.replaceChildren(el('strong','No proposal activity reported'),
+        el('small',zero==='stage'?' · 0 currently in Opened':' · 0 ever opened'));
+      return;
+    }
+    chip.removeAttribute('title');
+    if(!signals.length){chip.replaceChildren();return;}
+    const lines=signals.map(s=>{
+      const row=el('span'),tag=el('strong',s.label),[states,time]=activityText(s,compactTime);
+      row.className='seven-day-proposal-delta';
+      row.append(tag);
+      if(states){const values=el('span',states);values.className='seven-day-proposal-values';row.append(values);}
+      if(time){const stamp=el('small',time);stamp.className='seven-day-proposal-time';row.append(stamp);}
+      row.title=activityLine(s,fmt);
+      return row;
+    });
+    chip.replaceChildren(el('strong','Client activity'),...lines);
+  }
   const jobOf=a=>a?.origin===location.origin?a.pathname.match(/^\/jobs\/[^/]*?(~[\da-z]+)\/?$/i)?.[1]:null;
   const jobLink=()=>[...document.querySelectorAll('a[href*="/jobs/"]')].find(a=>/^view job posting$/i.test(a.textContent.trim()));
   const dateOnly=s=>{
@@ -16,7 +64,7 @@
     if(Number.isFinite(+d))return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
   };
   let lastLedger='',lastDates='',host,signature='',route='',record={},loaded='',timer,confirmation='';
-  let rowKey='',revision=0,rowData={},lastObservation='';
+  let rowKey='',revision=0,rowData={},lastObservation='',activityHint,checks,resetting=false;
   const badges=new Map();
   const activities=new Map(),requestedDates=new Set();
   const observedRoots=new WeakMap();
@@ -36,7 +84,8 @@
     const rows=[];for(const tr of document.querySelectorAll('tr')){
       const a=tr.querySelector('a[href*="/nx/proposals/"]'),id=a?.pathname.match(/^\/nx\/proposals\/(\d+)\/?$/)?.[1];
       const day=tr.querySelector('[data-cy="time-slot"]')?.textContent.match(/Initiated\s+([A-Z][a-z]{2,8} \d{1,2}, \d{4})/)?.[1];
-      if(id&&day)rows.push({id,day});
+      const slot=tr.querySelector('[data-cy="proposal-views-slot"],[data-test="proposal-views-slot"]');
+      if(id&&(day||slot))rows.push({id,day,...(slot?{viewed:!!slot.querySelector('[data-cy="proposal-views-mark"],[data-test="proposal-views-mark"]')}: {})});
     }
     const sig=JSON.stringify(rows);if(rows.length&&sig!==lastDates){lastDates=sig;silent('dates',{rows});}
   }
@@ -72,11 +121,76 @@
   document.addEventListener('seven-day:proposal-date',e=>{
     try{const rows=JSON.parse(e.detail);if(Array.isArray(rows)&&rows.length<=150)silent('dates',{rows});}catch{}
   });
+  document.addEventListener('keydown',e=>{
+    if(!e.isTrusted||e.defaultPrevented||e.repeat||e.isComposing||e.code!=='KeyJ'||
+      !e.altKey||!e.shiftKey||e.ctrlKey||e.metaKey||!list()||document.hidden||resetting)return;
+    const focused=e.composedPath()[0];
+    if(focused?.closest?.('input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]'))return;
+    const control=checks;
+    if(!control?.next.isConnected||control.next.hidden||!control.next.hasAttribute('href'))return;
+    const ids=[...control.page].filter(([id,a])=>a.isConnected&&a.getClientRects().length&&
+      a.origin===location.origin&&a.pathname.replace(/\/$/,'')==='/nx/proposals/'+id).map(([id])=>id);
+    if(!ids.length)return;
+    e.preventDefault();
+    send('open-next-background',{ids}).then(r=>{
+      if(!r?.ok)throw Error();
+      if(control.error.textContent==='Could not open the next bid.')control.error.textContent='';
+    }).catch(()=>{if(checks===control)control.error.textContent='Could not open the next bid.';});
+  });
+  function checkControls(anchors){
+    const heading=[...document.querySelectorAll('h2,h3')].find(h=>/^submitted proposals?\b/i.test(h.textContent.trim()));
+    const page=new Map();
+    for(const [a,id] of anchors){
+      if(/^initiated\b/i.test(a.closest('tr')?.querySelector('[data-cy="time-slot"]')?.textContent.trim()||'')&&
+        a.getClientRects().length)page.set(id,a);
+      if(page.size===10)break;
+    }
+    const table=page.values().next().value?.closest('table');
+    if(!heading||!table){checks?.bar.remove();return;}
+    if(!checks?.bar.isConnected){
+      const bar=el('div'),progress=el('strong'),next=el('a','Check next bid ↗'),reset=el('button','Start over'),tip=el('small'),error=el('span');
+      const shortcut=el('kbd','Alt/Option + Shift + J');
+      bar.className='seven-day-proposal-checks';progress.setAttribute('aria-live','polite');
+      next.target='_blank';next.rel='noopener noreferrer';reset.type='button';error.setAttribute('role','status');
+      next.setAttribute('aria-keyshortcuts','Alt+Shift+J');
+      next.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
+      reset.title='Reset only the check marks on this page. Activity highlights are kept.';
+      bar.append(progress,next,shortcut,reset,tip,error);checks={bar,progress,next,shortcut,reset,tip,error};
+    }
+    const {bar,progress,next,shortcut,reset,tip,error}=checks;
+    if(table.previousElementSibling!==bar)table.before(bar);
+    const ids=[...page.keys()],ready=ids.every(id=>Object.hasOwn(rowData,id)),now=Date.now();
+    const done=id=>rowData[id]?.checkedAt>now-86400000;
+    const remaining=ids.filter(id=>!done(id)),n=ids.length-remaining.length;
+    const label=ready?n+' of '+ids.length+' checked':'Loading check progress…';
+    if(progress.textContent!==label)progress.textContent=label;
+    const id=ready&&!resetting&&remaining[0],href=id?'/nx/proposals/'+id:null;
+    checks.page=page;
+    if(href&&next.getAttribute('href')!==href)next.setAttribute('href',href);
+    else if(!href&&next.hasAttribute('href'))next.removeAttribute('href');
+    next.hidden=!href;
+    shortcut.hidden=!href;
+    reset.hidden=!ready||!n;
+    reset.disabled=resetting;
+    const name=id?page.get(id).textContent.trim():null;
+    if(name&&next.title!==name)next.title=name;
+    const hint=!ready?'':name?'Next: '+name:!remaining.length?'All bids on this page checked.':'';
+    if(tip.textContent!==hint)tip.textContent=hint;
+    reset.onclick=async e=>{
+      if(!e.isTrusted||resetting)return;
+      resetting=true;reset.disabled=true;next.hidden=true;error.textContent='';
+      try{
+        if(!(await send('reset-checks',{ids}))?.ok)throw Error();
+        ++revision;rowKey='';rowData={};schedule();
+      }catch{error.textContent='Could not reset check progress.';}
+      finally{resetting=false;schedule();}
+    };
+  }
   function listRows(){
     const anchors=new Map();
     for(const a of document.querySelectorAll('a[href]')){
       const id=a.origin===location.origin&&a.pathname.match(/^\/nx\/proposals\/(\d+)\/?$/)?.[1];
-      if(id&&a.textContent.trim())anchors.set(a,id);
+      if(id&&a.textContent.trim()&&!a.closest('.seven-day-proposal-checks'))anchors.set(a,id);
     }
     for(const [a,b] of badges)if(!anchors.has(a)){b.remove();badges.delete(a);}
     const ids=[...new Set(anchors.values())].sort(),next=ids.join(',');
@@ -95,11 +209,22 @@
       }
       const after=a.parentElement.matches('td.job-info > .cell-content-wrapper')?a.parentElement:a;
       if(after.nextElementSibling!==b)after.after(b);
-      const r=rowData[id]||{},o=r.opens,s=r.short;
+      const r=rowData[id]||{},o=r.opens,s=r.short,x=r.archived;
       const label=(r.connects??'–')+' Connects'+(r.source==='at send'?' at send':r.connects==null&&r.boostBid!=null?' spent ('+r.boostBid+' bid to boost)':'')+
         ' · Job: '+(o?.n??'–')+(o?.stage?' in Opened':' opened')+(r.openStage?' ('+r.openStage.n+' in stage)':'')+
-        ' · '+(s?.n??'–')+(s?.stage?' in Shortlisted':' shortlisted')+(r.shortStage&&r.shortStage.n!==s?.n?' ('+r.shortStage.n+' in stage)':'');
-      if(b.textContent!==label)b.textContent=label;
+        ' · '+(s?.n??'–')+(s?.stage?' in Shortlisted':' shortlisted')+(r.shortStage&&r.shortStage.n!==s?.n?' ('+r.shortStage.n+' in stage)':'')+
+        (x?' · '+x.n+(x.stage?' in Archived':' archived'):'');
+      if(!b.firstElementChild){
+        const view=el('span'),chip=el('span');view.className='seven-day-proposal-view';chip.className='seven-day-proposal-change';
+        b.append(el('span'),view,chip);
+      }
+      const [stats,view,chip]=b.children;
+      if(stats.textContent!==label)stats.textContent=label;
+      const last='Client last viewed this job: '+ProposalPage.viewText(r.viewExact,r.viewLabel,compactTime,true);
+      if(view.textContent!==last)view.textContent=last;
+      const viewHelp=ProposalPage.viewText(r.viewExact,r.viewLabel,fmt)+(r.checkedAt?' · Details checked '+fmt(r.checkedAt):'');
+      if(view.title!==viewHelp)view.title=viewHelp;
+      renderActivity(chip,currentSignals(r),r.hireRecorded,r.zeroActivity);
       const help=[r.source==='receipts'?'Your net spend in saved receipts: '+r.base+' base + '+r.boost+' boost'+(r.other?' + '+r.other+' other':'')+' − '+r.credit+' credited.':
         r.source==='at send'?'Your confirmed submission amount; later charges or refunds may differ.':r.source==='detail'?'Spend explicitly shown on your proposal.':'Your spend has not been captured. A boost bid is not a charge. Opening Connects History can supply receipts.',
         'Counts cover all proposals for this job, not views of your own proposal.',
@@ -107,31 +232,47 @@
         s?(s.stage?'Shortlisted stage':'Shortlisted')+' as of '+fmt(s.at):'Shortlist count not saved.'].join('\n');
       if(b.title!==help)b.title=help;
     }
+    checkControls(anchors);
+    const h=document.querySelector('h1');
+    if(h&&ids.length){
+      if(!activityHint?.isConnected){
+        activityHint=el('p');activityHint.className='seven-day-proposal-legend';
+        activityHint.title='Green: recent client activity. Amber: zero reported proposal activity. Red: a hire was recorded and does not expire.';
+        h.after(activityHint);
+      }
+      const rows=ids.map(id=>rowData[id]||{}),hired=rows.filter(r=>r.hireRecorded).length;
+      const zero=rows.filter(r=>!r.hireRecorded&&r.zeroActivity).length;
+      const count=rows.filter(r=>!r.hireRecorded&&!r.zeroActivity&&currentSignals(r).length).length;
+      const text=[count&&count+' with new client activity (48h)',zero&&zero+' with zero proposal activity',
+        hired&&hired+' with a hire recorded'].filter(Boolean).join(' · ')||'Client activity · highlights after a change is observed';
+      if(activityHint.textContent!==text)activityHint.textContent=text;
+    }else activityHint?.remove();
   }
   function observeDetail(){
     const id=pid();if(!id)return;
     const root=document.querySelector('[data-test="proposal-details"]'),job=jobOf(jobLink())||null;
     if(!root&&!job)return;
     const a=job&&activities.get(job.replace(/^~02/,''))||{},native={};
+    let checkedAt;
     if(root){
       let prev=observedRoots.get(root);
       // A client-side navigation may change the URL before replacing the old proposal.
       if(prev&&prev.id!==id&&(!job||prev.job===job))return;
       if(!prev||prev.id!==id)prev={id,job,fields:{}};
-      if(job)prev.job=job;
+      if(job){prev.job=job;checkedAt=prev.checkedAt??=Date.now();}
       for(const [field,n] of Object.entries(ProposalPage.read(root))){
         if(prev.fields[field]?.n!==n)prev.fields[field]={n,at:Date.now()};
         native[field]=prev.fields[field];
       }
       observedRoots.set(root,prev);
     }
-    const activity={opened:a.opened,shortlisted:a.shortlisted,stageOpened:a.stageOpened,dataAt:a.dataAt,
-      lastView:ProposalPage.exact(a.lastView),observedAt:a.observedAt};
-    for(const k of ProposalPage.hiring)if(a[k]!=null&&/^\d+$/.test(String(a[k])))activity[k]=Number(a[k]);
-    const obs=JSON.stringify([id,job,activity,native]);
+    const activity={dataAt:a.dataAt,lastView:ProposalPage.exact(a.lastView),observedAt:a.observedAt};
+    for(const k of ['opened','shortlisted','archived','stageOpened','stageShortlisted','stageArchived',...ProposalPage.hiring])
+      if(a[k]!=null&&/^\d+$/.test(String(a[k])))activity[k]=Number(a[k]);
+    const obs=JSON.stringify([id,job,activity,native,checkedAt]);
     if((job||Object.keys(native).length)&&lastObservation!==obs){
       lastObservation=obs;
-      send('row-observation',{id,job,activity,native}).then(r=>{if(!r?.ok&&lastObservation===obs)lastObservation='';})
+      send('row-observation',{id,job,activity,native,checkedAt}).then(r=>{if(!r?.ok&&lastObservation===obs)lastObservation='';})
         .catch(()=>{if(lastObservation===obs)lastObservation='';});
     }
     return {id,job,a,native};
@@ -144,6 +285,7 @@
     const q=record.quote,l=record.ledger,d=record.dates||{},r=record.summary||{};
     const ex=Math.max(r.viewExact||0,native.viewExact?.n||0,ProposalPage.exact(a.lastView)||0);
     const rel=native.viewLabel&&(!r.viewLabel||native.viewLabel.at>=r.viewLabel.at)?native.viewLabel:r.viewLabel;
+    const changes=currentSignals(r);
     const hiring=Object.fromEntries(ProposalPage.hiring.map(k=>[k,r[k]??native[k]?.n??a[k]??'–']));
     const mine=document.querySelector('[data-test="proposal-viewed-status"]')?.textContent.trim();
     const pairs=[
@@ -154,14 +296,16 @@
       ...(q?[['At submission',[q.total!=null?q.total+' total':null,q.base!=null?q.base+' base':null,q.boost!=null?q.boost+' boost':null].filter(Boolean).join(' · ')||'Amount not shown']]:[]),
       ...(record.pending?[['At send click (unconfirmed)',(record.pending.total??'Unknown')+' Connects · '+fmt(record.pending.at)+' · not counted as spent']]:[]),
       ['Client last viewed this job',ProposalPage.viewText(ex,rel,fmt)],
-      ['Job activity',(a.opened??(!r.opens?.stage?r.opens?.n:null)??'–')+' ever opened · '+(r.openStage?.n??(r.opens?.stage?r.opens.n:null)??a.stageOpened??'–')+' in Opened now · '+(r.short?.n??a.shortlisted??'–')+(r.short?.stage?' in Shortlisted now':' shortlisted')+(r.shortStage&&r.shortStage.n!==r.short?.n?' ('+r.shortStage.n+' in stage)':'')],
+      ...(changes.length?[['Recent client changes',changes.map(s=>activityLine(s,fmt)).join('\n')]]:[]),
+      ['Job activity',(a.opened??(!r.opens?.stage?r.opens?.n:null)??'–')+' ever opened · '+(r.openStage?.n??(r.opens?.stage?r.opens.n:null)??a.stageOpened??'–')+' in Opened now · '+(r.short?.n??a.shortlisted??'–')+(r.short?.stage?' in Shortlisted now':' shortlisted')+(r.shortStage&&r.shortStage.n!==r.short?.n?' ('+r.shortStage.n+' in stage)':'')+
+        (r.archived?' · '+r.archived.n+(r.archived.stage?' in Archived now':' archived'):'')],
       ['Hiring activity',ProposalPage.hiring.map(k=>hiring[k]+' '+k).join(' · ')],
       ['Last individual open / shortlist / interview','Event times not reported by these job totals']
     ];
     const next=JSON.stringify(pairs);
     if(host?.isConnected&&signature===next)return;
     signature=next;host?.remove();host=el('section');host.id='seven-day-proposal';const sh=host.attachShadow({mode:'open'});
-    sh.append(el('style',':host{display:block;margin:12px 0 20px}section{font:14px/1.5 system-ui;color:#172e27;background:#f4faf6;border:1px solid #bad7c5;border-radius:12px;padding:14px 18px}h2{font-size:16px;margin:0 0 8px}dl{display:grid;grid-template-columns:minmax(10rem,auto) 1fr;gap:5px 16px;margin:0}dt{color:#40594e}dd{margin:0}a{display:inline-block;margin-top:10px;color:#165e40}@media(max-width:550px){dl{display:block}dd{margin-bottom:6px}}'));
+    sh.append(el('style',':host{display:block;margin:12px 0 20px}section{font:14px/1.5 system-ui;color:#172e27;background:#f4faf6;border:1px solid #bad7c5;border-radius:12px;padding:14px 18px}h2{font-size:16px;margin:0 0 8px}dl{display:grid;grid-template-columns:minmax(10rem,auto) 1fr;gap:5px 16px;margin:0}dt{color:#40594e}dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}a{display:inline-block;margin-top:10px;color:#165e40}@media(max-width:550px){dl{display:block}dd{margin-bottom:6px}}'));
     const box=el('section'),dl=el('dl');box.append(el('h2','Proposal tracker'),dl);
     for(const [k,v] of pairs)dl.append(el('dt',k),el('dd',v));
     const link=el('a','View Connects receipts on Upwork');link.href='/nx/plans/connects/history';link.target='_blank';link.rel='noopener';box.append(link);sh.append(box);heading.after(host);
@@ -169,6 +313,8 @@
   function scan(){
     if(location.href!==route){
       route=location.href;host?.remove();host=null;signature='';record={};loaded='';lastDates='';lastLedger='';lastObservation='';
+      activityHint?.remove();
+      checks?.bar.remove();checks=null;
       ++revision;rowKey='';rowData={};for(const b of badges.values())b.remove();badges.clear();
     }
     if(history()){observeLedger();return;}
@@ -191,10 +337,14 @@
   window.addEventListener('popstate',resume);
   window.addEventListener('pagehide',observeDetail);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)observeDetail();else resume();});
+  chrome.runtime.onMessage.addListener((m,sender,reply)=>{
+    if(m?.type==='proposal-check-close'&&sender.id===chrome.runtime.id)
+      reply(m.id===pid()&&m.job===jobOf(jobLink()));
+  });
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
     const keys=Object.keys(changes);
-    if(list()&&keys.some(k=>k==='inbox'||/^proposal-(?:date|spend):/.test(k))){++revision;rowKey='';schedule();}
+    if(list()&&keys.some(k=>k==='inbox'||/^proposal-(?:date|spend|hire):/.test(k))){++revision;rowKey='';schedule();}
     if(pid()&&keys.some(k=>k==='proposal-date:'+pid()||k==='proposal-spend:'+jobOf(jobLink()))){loaded='';schedule();}
   });
   function start(){new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','datetime','title']});schedule();}

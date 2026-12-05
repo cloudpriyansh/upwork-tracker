@@ -1,4 +1,4 @@
-importScripts('archive.js','insights.js','notices.js','proposal-page.js','proposal-store.js','tracking.js','watch-alerts.js');
+importScripts('archive.js','insights.js','notices.js','proposal-page.js','proposal-activity.js','proposal-store.js','tracking.js','watch-alerts.js');
 const week = 7 * 86400000;
 function mergeDates(previous,incoming){
   const dates={...(previous||{})};
@@ -45,6 +45,7 @@ function recent(inbox,now) {
 const readInbox=async now=>recent((await chrome.storage.local.get('inbox')).inbox || {jobs:{},feeds:{}},now);
 async function indexDetail(m,kind,values,at){
   if(!Object.keys(values).length)return;
+  if(values.hires>0)await ProposalStore.rememberHire(m.jobId,values.hires,at);
   const inbox=await readInbox(Date.now()),entry=inbox.insights[m.jobId]??={},prior=entry[kind];
   if(prior?.visitId===m.visitId&&JSON.stringify(prior.values)===JSON.stringify(values))return;
   if(kind==='client'||kind==='activity')await Archive.log({type:'job-insights',at,jobId:m.jobId,visitId:m.visitId,kind,values});

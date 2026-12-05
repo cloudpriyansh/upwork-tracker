@@ -40,7 +40,7 @@
       if(typeof key!=='string'||!/^\d{1,30}$/.test(key))return;
       const x=d.proposalsExclusiveStats;
       metrics={total:d.proposalsCount,opened:d.proposalsOpened,shortlisted:d.proposalsShortlisted,
-        archived:d.proposalsArchived,stageOpened:x?.opened,stageUnopened:x?.unopened,
+        archived:d.proposalsArchived,stageOpened:x?.opened,stageUnopened:x?.unopened,stageShortlisted:x?.shortlisted,stageArchived:x?.archived,
         interviews:d.interviewCount,invites:d.invitesSent,offers:d.offersCount,hires:d.hiresCount,
         lastView:d.lastClientViewTs,dataAt:d.lastDataTs,bidType:d.openingType,median:d.medianBid,
         interviewMedian:d.interviewingMedian,shortlistMedian:d.shortlistedMedian,

@@ -1,0 +1,85 @@
+.seven-day-proposal-view {
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.seven-day-proposal-change:not([hidden]) {
+  display: block;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border: 1px solid #71ab92;
+  border-radius: 6px;
+  background: light-dark(#e0f6ea, #193f31);
+  color: light-dark(#105640, #bff5dc);
+  font-weight: 700;
+}
+.seven-day-proposal-change.seven-day-proposal-hired:not([hidden]) {
+  border-color: light-dark(#c96b72, #ac5860);
+  background: light-dark(#ffe5e7, #53252c);
+  color: light-dark(#861d29, #ffd0d4);
+}
+.seven-day-proposal-change.seven-day-proposal-zero:not([hidden]) {
+  border-color: light-dark(#c58b32, #bc8b46);
+  background: light-dark(#ffedbd, #463412);
+  color: light-dark(#664303, #ffe2a0);
+}
+.seven-day-proposal-delta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
+  margin: 2px 0;
+}
+.seven-day-proposal-values { font-variant-numeric: tabular-nums; font-weight: 650; }
+.seven-day-proposal-time { font-size: 11px; font-weight: 500; }
+tr:has(.seven-day-proposal-change:not([hidden])) > td {
+  background-color: light-dark(#e7f9ef, #142f25);
+}
+tr:has(.seven-day-proposal-change:not([hidden])) > td:first-child {
+  box-shadow: inset 4px 0 #359772;
+}
+tr:has(.seven-day-proposal-hired:not([hidden])) > td {
+  background-color: light-dark(#fff0f1, #392025);
+}
+tr:has(.seven-day-proposal-hired:not([hidden])) > td:first-child {
+  box-shadow: inset 4px 0 light-dark(#b52e3e, #e78790);
+}
+tr:has(.seven-day-proposal-zero:not([hidden])) > td {
+  background-color: light-dark(#fff5df, #32260f);
+}
+tr:has(.seven-day-proposal-zero:not([hidden])) > td:first-child {
+  box-shadow: inset 4px 0 light-dark(#b5730e, #e6a94d);
+}
+.seven-day-proposal-legend {
+  margin: 4px 0 12px;
+  font: 600 13px/1.4 system-ui, sans-serif;
+}
+.seven-day-proposal-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #91b9a7;
+  border-radius: 8px;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.seven-day-proposal-checks > [hidden] { display: none !important; }
+.seven-day-proposal-checks > a {
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: white;
+  background-color: #176d50;
+  font-weight: 650;
+  text-decoration: none;
+}
+.seven-day-proposal-checks > kbd {
+  font-size: 12px;
+  padding: 2px 5px;
+  border: 1px solid #91b9a7;
+  border-radius: 4px;
+}
+.seven-day-proposal-checks > small { flex-basis: 100%; overflow-wrap: anywhere; }
+.seven-day-proposal-checks > small:empty,
+.seven-day-proposal-checks > span:empty { display: none; }

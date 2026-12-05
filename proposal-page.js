@@ -13,9 +13,9 @@ const ProposalPage=(()=>{
       /^\d{4}-\d\d-\d\dT\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/i.test(s)?Date.parse(s):NaN;
     return t>=Date.UTC(2000,0,1)&&t<=Date.now()+60000?t:null;
   }
-  function viewText(ex,rel,fmt){
+  function viewText(ex,rel,fmt,compact=false){
     if(!rel)return ex?fmt(ex):'Not reported';
-    const agoLabel=rel.n+' (as shown at '+fmt(rel.at)+')';
+    const agoLabel=compact?rel.n+' · shown '+fmt(rel.at):rel.n+' (as shown at '+fmt(rel.at)+')';
     if(!ex)return agoLabel;
     // Don't present an old exact event as the time of a newer relative observation.
     const age=rel.at-ex,m=rel.n.match(ago),unit=m&&(/^month/i.test(m[2])?30*units.d:/^year/i.test(m[2])?365*units.d:units[m[2][0].toLowerCase()]);
@@ -24,8 +24,30 @@ const ProposalPage=(()=>{
     const day=new Date(rel.at);if(/^yesterday$/i.test(rel.n))day.setDate(day.getDate()-1);
     const sameDay=/^(today|yesterday)$/i.test(rel.n)&&day.toDateString()===new Date(ex).toDateString();
     if(sameDay||(!m&&/now|seconds|minute/i.test(rel.n)&&age<units.m)||(unit&&Math.abs(age-value*unit)<unit+1000))
-      return fmt(ex)+' · '+agoLabel;
+      return compact?fmt(ex):fmt(ex)+' · '+agoLabel;
     return agoLabel;
+  }
+  function viewWindow(p){
+    if(!relative(p?.n)||!Number.isSafeInteger(p.at))return null;
+    const {n,at}=p,m=n.match(ago);
+    if(m){
+      const unit=units[m[2][0].toLowerCase()];
+      const v=/^\d+$/.test(m[1])?+m[1]:1;
+      // Relative labels are rounded. Only compare clearly separated windows.
+      if(!unit||!Number.isSafeInteger(v)||v>100000||/^(?:months?|years?)$/i.test(m[2]))return null;
+      return {lo:at-(v+1)*unit,hi:at-Math.max(0,v-1)*unit,at,label:n,reportedAt:at};
+    }
+    if(/^(today|yesterday)$/i.test(n)){
+      const d=new Date(at);d.setHours(0,0,0,0);if(/^yesterday$/i.test(n))d.setDate(d.getDate()-1);
+      const lo=+d;d.setDate(d.getDate()+1);return {lo,hi:Math.min(at,+d-1),at,label:n,reportedAt:at};
+    }
+    return {lo:at-units.m,hi:at,at,label:n,reportedAt:at};
+  }
+  function viewState(state,fmt){
+    if(!state)return 'Not recorded';
+    if(state.lo===state.hi)return fmt(state.lo);
+    if(state.label&&state.reportedAt)return state.label+' (shown '+fmt(state.reportedAt)+')';
+    return 'Approx. '+fmt(state.lo)+' to '+fmt(state.hi);
   }
   function read(root){
     const result={};
@@ -55,9 +77,11 @@ const ProposalPage=(()=>{
         if(m)values[m[2].toLowerCase()]=count(m[1]);
       }
       // Other charts (e.g. invites) also use "opened"; only read the proposals legend.
-      if(values.shortlisted==null||(values.unopened==null&&values.archived==null))continue;
+      if(values.unopened==null&&!(values.shortlisted!=null&&values.archived!=null))continue;
       if(values.opened!=null)result.stageOpened=values.opened;
-      result.stageShortlisted=values.shortlisted;break;
+      if(values.shortlisted!=null)result.stageShortlisted=values.shortlisted;
+      if(values.archived!=null)result.stageArchived=values.archived;
+      break;
     }
     const billing=root.querySelectorAll('.boost-information-section,[data-test*="connects"],[data-cy*="connects"]');
     for(const section of billing){
@@ -73,5 +97,5 @@ const ProposalPage=(()=>{
     }
     return result;
   }
-  return {read,relative,exact,viewText,hiring};
+  return {read,relative,exact,viewText,viewWindow,viewState,hiring};
 })();

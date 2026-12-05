@@ -1,7 +1,7 @@
 // Shared by the isolated content scripts and worker, not exposed to the page.
 const JobInsights=(()=>{
   const fields={
-    activity:'total opened shortlisted archived stageOpened stageUnopened interviews invites offers hires median interviewMedian shortlistMedian low high lastView dataAt bidType',
+    activity:'total opened shortlisted archived stageOpened stageUnopened stageShortlisted stageArchived interviews invites offers hires median interviewMedian shortlistMedian low high lastView dataAt bidType',
     client:'verified posted openJobs withHires contracts active hours rating reviews spent spendCurrency avgHourly hourlyCurrency bidCurrency lastView positions publishedOn',
     visible:'total interviews invites offers hires shortlisted archived stageOpened stageUnopened connects hireRate applicationStatus'
   };
