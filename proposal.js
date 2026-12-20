@@ -331,10 +331,12 @@
     if(pid())render();
     if(apply()||list()||pid()||/^\/nx\/find-work/.test(path()))confirm();
   }
-  function schedule(){if(!timer)timer=setTimeout(()=>{timer=0;scan();},100);}
+  const relevant=()=>history()||apply()||list()||pid()||/^\/nx\/find-work/.test(path());
+  function schedule(){if(!timer&&(relevant()||route!==location.href))timer=setTimeout(()=>{timer=0;scan();},100);}
   const resume=()=>{if(list()){++revision;rowKey='';}schedule();};
   window.addEventListener('pageshow',resume);
   window.addEventListener('popstate',resume);
+  window.navigation?.addEventListener('navigatesuccess',resume);
   window.addEventListener('pagehide',observeDetail);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)observeDetail();else resume();});
   chrome.runtime.onMessage.addListener((m,sender,reply)=>{
@@ -347,6 +349,11 @@
     if(list()&&keys.some(k=>k==='inbox'||/^proposal-(?:date|spend|hire):/.test(k))){++revision;rowKey='';schedule();}
     if(pid()&&keys.some(k=>k==='proposal-date:'+pid()||k==='proposal-spend:'+jobOf(jobLink()))){loaded='';schedule();}
   });
-  function start(){new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','datetime','title']});schedule();}
+  function start(){
+    new MutationObserver(changes=>{
+      if(route!==location.href||relevant()&&changes.some(c=>!(c.target.parentElement?.closest('#seven-day-proposal,#seven-day-send-preview'))))schedule();
+    }).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['href','datetime','title']});
+    schedule();
+  }
   if(document.body)start();else document.addEventListener('DOMContentLoaded',start,{once:true});
 })();

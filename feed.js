@@ -19,17 +19,20 @@ const JobInbox=(() => {
     const out = new Map();
     for (const a of (scope || document).querySelectorAll('h2 a[href*="~"],h3 a[href*="~"],h4 a[href*="~"]')) {
       const c = a.closest('section,article'), id = feedBadges.jobId(a);
-      if (!c || !id || !a.getClientRects().length || !clean(a.innerText)) continue;
+      if (!c || !id || !a.getClientRects().length) continue;
+      const title=clean(a.innerText).slice(0,250);
+      if(!title)continue;
+      const cardText=c.innerText;
       const jobType=val(c,'job-type'), fixed=val(c,'budget') || val(c,'is-fixed-price') ||
-        c.innerText.match(/Est\.?\s*Budget:\s*\$[\d,.]+[kKmM]?/i)?.[0] || '';
+        cardText.match(/Est\.?\s*Budget:\s*\$[\d,.]+[kKmM]?/i)?.[0] || '';
       const payment=val(c,'payment-verification-status'), spend=val(c,'client-spendings');
-      const title=clean(a.innerText).slice(0,250), description=val(c,'job-description-text').slice(0,1200);
+      const description=val(c,'job-description-text').slice(0,1200);
       const skills=[...c.querySelectorAll('[data-test="attr-item"]')].map(x=>clean(x.innerText)).join(' · ').slice(0,300);
       const budget=[jobType,fixed].filter(Boolean).join(' · '), proposals=val(c,'proposals-tier');
       const fit=/\bn8n\b|whats\s?app|\brag\b|retrieval.augmented|(?:ai|voice) agents?|api integrations?|workflow automation/i.test([title,skills,description].join(' '));
       const hourly=/hourly/i.test(jobType), rate=amount(hourly?jobType:fixed||jobType);
       const verified=/\bverified\b/i.test(payment)&&!/unverified|not verified/i.test(payment);
-      const hire=(c.innerText.match(/(\d{1,3})%\s*hire rate/i)||[])[1];
+      const hire=(cardText.match(/(\d{1,3})%\s*hire rate/i)||[])[1];
       const goodBudget=rate!==null && rate >= (hourly?20:300), lowCompetition=/fewer than 5|less than 5/i.test(proposals);
       const priority=fit && verified && goodBudget && amount(spend)>=1000 && (hire==null || +hire>=50) && lowCompetition;
       out.set(id,{node:c,job:{id,title,description,skills,budget,proposals,payment,spend,verified,priority,fit,hire,
@@ -68,15 +71,31 @@ const JobInbox=(() => {
     }catch{if(g===gen){status=alertStatus='Could not mark as seen. Please retry.';show();}return false;}
   }
   feedBadges.onMarkSeen=id=>markSeen([id],'one');
+  let bidItems={},bidTimer,bidEpoch=0,bidSignature='';
+  const pageSize=40;
+  let rowLimit=pageSize,viewKey='';
+  function refreshBidSignals(){
+    if(!active||active==='job-detail'||cleared)return;
+    const epoch=++bidEpoch,g=gen;
+    clearTimeout(bidTimer);
+    bidTimer=setTimeout(()=>send('local-bid-signals').then(r=>{
+      if(g!==gen||epoch!==bidEpoch||!active||cleared||!r?.items)return;
+      const signature=JSON.stringify(r.items);
+      if(signature===bidSignature)return;
+      bidSignature=signature;
+      bidItems=r.items;feedBadges.updateBids(bidItems);show();
+    }).catch(()=>{}),350);
+  }
   feedTimes.onBatch=feed=>{if(feed===active&&!cleared)feedBadges.refresh();};
   function useInbox(inbox){
-    feedBadges.update(inbox);
     const cutoff=Date.now()-7*86400000;
     jobs=Object.values(inbox?.jobs||{}).filter(j=>j.last>cutoff).map(j=>{
       const obs=Object.fromEntries(Object.entries(inbox?.insights?.[j.id]||{}).filter(([,v])=>v.at>cutoff));
       return {...j,signal:JobInsights.view(Object.keys(obs).length?obs:null,j.apiTimes)};
     });
+    feedBadges.update(inbox,jobs);
     fresh=new Set(jobs.filter(j=>j.isNew).map(j=>j.id));
+    refreshBidSignals();
     show();
   }
   function loadLocal(){
@@ -102,6 +121,7 @@ const JobInbox=(() => {
     const a=el('a','Open job ↗');a.href='https://www.upwork.com/jobs/'+id;a.target='_blank';a.rel='noopener noreferrer';return a;
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&active&&Object.keys(changes).some(k=>/^proposal-(spend|date|hire):/.test(k)))refreshBidSignals();
     if(area==='local'&&(changes[JobTracking.key]||changes[JobTracking.alertsKey]))readWatch();
     if(area==='local'&&changes[LocalNotices.key]){
       noticeEpoch++;notices=LocalNotices.visible(changes[LocalNotices.key].newValue,Date.now());noticeError='';show();
@@ -124,6 +144,7 @@ const JobInbox=(() => {
       (newTotal?' · '+newTotal+' new notification'+(newTotal===1?'':'s'):'')+
       (active==='job-detail'||active==='notifications'||inDetails()?'':' · '+Math.min(loads,target())+'/'+target()+(loads>target()?'+':'')+' loads');
     launcher.setAttribute('aria-expanded',String(opened));panel.hidden=!opened;
+    if(!opened)return;
     surface.querySelector('.note').textContent=onNotices?((noticeKind==='upwork'?noticeError:alertStatus)||'Last 7 days · seen on this device only'):status;
     for(const b of surface.querySelectorAll('.panes button')){
       b.setAttribute('aria-pressed',String(b.dataset.pane===pane));
@@ -139,7 +160,9 @@ const JobInbox=(() => {
     all.hidden=!fresh.size;all.textContent='Mark all seen ('+fresh.size+') · both feeds';
     const newAtRender=[...fresh];all.onclick=()=>markSeen(newAtRender,'all');
     const feeds=surface.querySelector('.feeds'), nav=surface.querySelector('.views'), list=surface.querySelector('main');
-    const expanded=new Set([...list.querySelectorAll('details[open]')].map(n=>n.dataset.jobId)),scroll=list.scrollTop;
+    const key=[pane,noticeKind,source,mode,activity].join('|'),sameView=viewKey===key;
+    if(!sameView){viewKey=key;rowLimit=pageSize;}
+    const expanded=new Set([...list.querySelectorAll('details[open]')].map(n=>n.dataset.jobId)),scroll=sameView?list.scrollTop:0;
     feeds.replaceChildren();nav.replaceChildren();list.replaceChildren();
     if(onNotices){
       if(noticeKind==='alerts'){
@@ -192,7 +215,7 @@ const JobInbox=(() => {
       list.scrollTop=scroll;return;
     }
     const from=(j,s)=>!s||j.sources.includes(s);
-    const matches=(j,t)=>t==='New'?fresh.has(j.id):t==='Watching'?fresh.has(j.id)&&watchMatch(j):t==='Priority'?j.priority:t==='Verified'?j.verified:true;
+    const matches=(j,t)=>t==='New'?fresh.has(j.id):t==='Watching'?fresh.has(j.id)&&watchMatch(j):t==='Priority'?j.priority:t==='Worth bidding'?bidItems[j.id]?.bid:t==='Verified'?j.verified:true;
     const choice=(row,label,count,on,click)=>{
       const b=el('button',label);b.type='button';b.append(el('span',String(count),'count'));
       b.setAttribute('aria-pressed',String(on));b.onclick=click;row.append(b);
@@ -201,7 +224,7 @@ const JobInbox=(() => {
       choice(feeds,label,jobs.filter(j=>from(j,key)).length,source===key,()=>{source=key;show();});
     }
     const scoped=jobs.filter(j=>from(j,source));
-    for(const tab of ['New','Watching','Priority','Verified','History']){
+    for(const tab of ['New','Watching','Priority','Worth bidding','Verified','History']){
       choice(nav,tab,scoped.filter(j=>matches(j,tab)).length,tab===mode,()=>{mode=tab;show();});
     }
     const base=scoped.filter(j=>matches(j,mode)),select=surface.querySelector('.signal-select');
@@ -210,13 +233,14 @@ const JobInbox=(() => {
     }));select.value=activity;
     const filtered=base.filter(j=>InsightUI.filters[activity](j.signal))
       .sort((a,b)=>(b.postedAt||0)-(a.postedAt||0));
-    surface.querySelector('.coverage').textContent=filtered.length+' shown · '+base.filter(j=>j.signal.opens.kind==='count').length+' exact counts · '+base.filter(j=>j.signal.opens.kind==='stage').length+' stage only';
+    surface.querySelector('.coverage').textContent=Math.min(rowLimit,filtered.length)+' of '+filtered.length+' shown · '+base.filter(j=>j.signal.opens.kind==='count').length+' exact counts · '+base.filter(j=>j.signal.opens.kind==='stage').length+' stage only';
     if(mode==='Watching'){
       const edit=el('button','Edit watch keywords');edit.type='button';edit.className='watch-edit';
       edit.onclick=()=>send('watch-settings').then(r=>{if(!r?.ok)throw Error();}).catch(()=>{status='Could not open watch settings.';show();});list.append(edit);
     }
     if(!filtered.length)list.append(el('p',base.length?'No jobs match this activity filter.':mode==='Watching'?'No new jobs match your watch keywords.':mode==='New'?'No new jobs to catch up on.':'No matching jobs.','empty'));
-    for(const j of filtered){
+    const batch=document.createDocumentFragment();
+    for(const j of filtered.slice(0,rowLimit)){
       const card=el('details'), title=el('summary',j.title), tags=el('div','','tags');
       card.dataset.jobId=j.id;card.open=expanded.has(j.id);
       if(fresh.has(j.id)){
@@ -225,10 +249,16 @@ const JobInbox=(() => {
         seen.onclick=e=>{e.preventDefault();e.stopPropagation();markSeen([j.id],'one');};tags.append(seen);
       }
       for(const t of [j.signal.v.applicationStatus==='applied'?'Applied':j.signal.v.applicationStatus==='can-apply'?'Can apply':null,j.priority?'Priority':j.promising?'New client · review':null,j.reviewed?'Reviewed':null].filter(Boolean))tags.append(el('span',t));
+      const bid=bidItems[j.id];
+      if(bid?.bid){card.classList.add('bid-worthy');const pill=el('span','Worth bidding','bid-pill');pill.title='Priority fit and recent client review; no saved hire, application or strong repost match.';tags.append(pill);}
+      if(bid?.matches.length){
+        const pill=el('span',bid.matches.some(m=>m.applied)?'Possible repost · Applied to match':'Possible repost','repost-pill');
+        pill.title='Similar saved text across different job IDs; client identity not verified.';tags.append(pill);
+      }
       const when=j.postedAt?new Date(j.postedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):null;
       const meta=el('small',[when?(j.exactPostedAt?'Posted ':'Posted about ')+when:'Posting time unknown',j.payment||'Payment unknown',j.budget||'Budget unknown',j.proposals].filter(Boolean).join(' · '));
       if(j.apiTimes?.publishedOn)meta.title='Upwork publication time (UTC): '+j.apiTimes.publishedOn;
-      title.append(tags,meta);
+      title.append(tags,feedBadges.riskLine(j),meta);
       const signals=InsightUI.signals(j.signal);if(signals)title.append(signals);
       card.append(title,InsightUI.panel(j.signal));
       card.append(el('p',j.description||'No description shown on the feed.'),
@@ -237,14 +267,25 @@ const JobInbox=(() => {
       const actions=el('div','','actions'), link=el('a','Open job ↗');link.href=j.url;link.target='_blank';link.rel='noopener noreferrer';
       const review=el('button',j.reviewed?'Remove review mark':'Mark reviewed');
       review.onclick=async()=>{const g=gen;try{const r=await send('review',{id:j.id,value:!j.reviewed});if(r.error)throw Error(r.error);}catch{if(g===gen){status='Could not update review status.';show();}}};
-      actions.append(link,review);card.append(actions);list.append(card);
+      actions.append(link,review);card.append(actions);batch.append(card);
+      for(const m of bid?.matches||[]){
+        const ref=jobLink(m.id);
+        if(ref){const row=el('small');ref.textContent='Similar: '+m.title+(m.applied?' · Applied':'')+(m.hired?' · Hire recorded':'')+' ↗';row.append(ref);actions.before(row);}
+      }
     }
+    if(filtered.length>rowLimit){
+      const more=el('button','Show '+Math.min(pageSize,filtered.length-rowLimit)+' more jobs','watch-edit');
+      more.type='button';more.onclick=()=>{rowLimit+=pageSize;show();list.querySelectorAll('details')[rowLimit-pageSize]?.querySelector('summary')?.focus({preventScroll:true});};
+      batch.append(more);
+    }
+    list.append(batch);
     list.scrollTop=scroll;
   }
   function mount(){
     host=el('div');surface=host.attachShadow({mode:'closed'});
     surface.innerHTML='<style>:host{all:initial;position:fixed;right:18px;bottom:18px;z-index:2147483646;color-scheme:light dark;font:14px/1.45 system-ui,sans-serif;color:light-dark(#162722,#eff7f2);--paper:light-dark(#fff,#202724);--line:light-dark(#d6e1da,#46534b);--soft:light-dark(#506359,#b4c7bc);--accent:light-dark(#126947,#95e1b6)}*{box-sizing:border-box}button,a{font:inherit;color:inherit;cursor:pointer}button{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:5px 9px}button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent)}.launcher{display:block;margin-left:auto;background:#164e38;color:#fff;border:0;border-radius:24px;padding:10px 16px;box-shadow:0 3px 12px #0003;font-weight:600}section{width:min(380px,calc(100vw - 36px));margin-bottom:8px;background:var(--paper);border:1px solid var(--line);border-radius:15px;box-shadow:0 8px 34px #0003;overflow:hidden}header,footer,nav{padding:9px 13px}header{font-size:17px;font-weight:650}small,.note{display:block;font-size:12px;font-weight:400;color:var(--soft)}nav,.actions,.tags{display:flex;gap:5px;flex-wrap:wrap}nav button[aria-pressed=true]{background:var(--accent);color:var(--paper)}main{overflow:auto;max-height:min(52vh,490px);overscroll-behavior:contain}details{border-top:1px solid var(--line);padding:11px 13px}summary{cursor:pointer;font-weight:600}p{margin:8px 0;overflow-wrap:anywhere}summary small{margin-top:4px}.tags span{font-size:11px;color:var(--accent)}.actions{align-items:center;justify-content:space-between;margin-top:8px}a{color:var(--accent)}.empty{padding:12px;color:var(--soft)}footer{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;font-size:12px}section[hidden]{display:none}</style><section hidden aria-label="Job inbox"><header>Job inbox <small class="note" role="status"></small></header><nav></nav><main></main><footer>7 days · only on this device<button class="clear">Clear history</button></footer></section><button class="launcher" aria-live="polite"></button>';
     const views=surface.querySelector('nav'), feeds=el('nav','','feeds');
+    surface.append(el('style',feedBadges.riskStyle));
     const alert=el('button','','watch-alert');alert.type='button';alert.hidden=true;
     alert.onclick=()=>{opened=true;pane='notices';noticeKind='alerts';show();surface.querySelector('main').scrollTop=0;surface.querySelector('.notice-types button[aria-pressed=true]')?.focus();};
     surface.querySelector('.launcher').before(alert);
@@ -276,7 +317,7 @@ const JobInbox=(() => {
     surface.append(el('style','main .highlight-job{box-shadow:inset 4px 0 var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--paper))}.tags .new-pill{background:#096345;color:white;border-radius:5px;padding:2px 7px;font-weight:700;letter-spacing:.03em}'));
     surface.append(el('style','section{width:min(450px,calc(100vw - 36px))}main>details{padding:13px 15px}summary{font-size:15px;overflow-wrap:anywhere}.decision{margin-top:7px;padding:8px 10px;border-inline-start:4px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--soft) 8%,var(--paper));font-size:13px}.decision[data-kind=count]{border-color:var(--accent)}.decision[data-kind=stage]{border-color:light-dark(#5263b7,#a3adff)}.decision[data-kind=review]{border-color:light-dark(#986823,#d9ad67)}.decision-open{font-size:15px}.decision small{margin:1px 0 0}.decision-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}.decision-grid>div{background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:4px 6px}.decision-grid strong{font-variant-numeric:tabular-nums}.decision[data-kind=unknown]:not(:has(.decision-grid)){background:none;padding:1px 6px}.decision[data-kind=unknown] .decision-open{font-size:13px}'));
     surface.append(el('style','section:not([hidden]){display:flex;flex-direction:column;max-height:calc(100dvh - 86px)}section> :not(main){flex-shrink:0}main{min-height:0}.caption{padding:0 13px;font-weight:600}.feeds,.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px 10px}.views{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:9px}.feeds button,.views button{padding:6px 2px;line-height:1.25;font-size:12px}.count{display:block;font-weight:700;font-variant-numeric:tabular-nums}'));
-    surface.append(el('style','.views{grid-template-columns:repeat(5,minmax(0,1fr))}.watch-edit{margin:8px 13px;font-size:12px}'));
+    surface.append(el('style','.views{grid-template-columns:repeat(3,minmax(0,1fr))}.watch-edit{margin:8px 13px;font-size:12px}.bid-worthy{box-shadow:inset 4px 0 #33bd87}.tags .bid-pill{background:#a8f2d2;color:#13442e}.tags .repost-pill{background:#ffdf99;color:#57360c}'));
     surface.querySelector('.launcher').onclick=()=>{
       opened=!opened;
       if(opened&&pane==='notices')loadNotices();
@@ -311,7 +352,7 @@ const JobInbox=(() => {
   function schedule(){
     if(queued||!onFeed())return;
     queued=true;const g=gen;
-    queueMicrotask(()=>{if(g!==gen)return;queued=false;capture();});
+    setTimeout(()=>{if(g!==gen)return;queued=false;capture();},0);
   }
   function wait(){
     if(!onFeed())return;
@@ -344,9 +385,12 @@ const JobInbox=(() => {
     const onJob=inDetails(),feed=onJob?null:route(),view=feed||(onJob?'job-detail':/^\/ab\/notifications\/?$/.test(location.pathname)?'notifications':null);
     if(host&&host.parentElement!==document.body&&!host.closest('dialog:modal'))document.body.append(host);
     feedBadges.setFeed(feed);
-    if(active&&host&&((onJob&&(underlying||route())===active)||view===active)){if(feed)schedule();show();return;}
+    if(active&&host&&((onJob&&(underlying||route())===active)||view===active)){
+      if(feed){schedule();feedBadges.updateBids(bidItems);refreshBidSignals();}
+      show();return;
+    }
     gen++;stop();host?.remove();host=surface=null;active=view;waiting=!!feed;if(!view)return;
-    jobs=[];fresh=new Set();checked=new Map();beforeLoad=null;loads=0;cleared=false;mode='New';opened=false;status=onJob?'Saved jobs · last 7 days':'Waiting for job cards…';
+    jobs=[];bidItems={};bidSignature='';viewKey='';fresh=new Set();checked=new Map();beforeLoad=null;loads=0;cleared=false;mode='New';opened=false;status=onJob?'Saved jobs · last 7 days':'Waiting for job cards…';
     pane=view==='notifications'?'notices':'jobs';
     noticeKind=view==='notifications'?'upwork':'alerts';
     alertStatus='';

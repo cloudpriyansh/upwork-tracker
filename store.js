@@ -1,4 +1,4 @@
-importScripts('archive.js','insights.js','notices.js','proposal-page.js','proposal-activity.js','proposal-store.js','tracking.js','watch-alerts.js');
+importScripts('archive.js','insights.js','notices.js','proposal-page.js','proposal-activity.js','proposal-store.js','tracking.js','watch-alerts.js','reposts.js');
 const week = 7 * 86400000;
 function mergeDates(previous,incoming){
   const dates={...(previous||{})};
@@ -88,6 +88,12 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if(m?.type==='tracker-open'){paintBadge().then(()=>reply({ok:true}),()=>reply({error:true}));return true;}
     if(m?.type!=='mark-seen')return;
   }else if (!sender.tab || !sender.url?.startsWith('https://www.upwork.com/')) return;
+  if(m?.type==='local-bid-signals'){
+    const path=new URL(sender.url).pathname.replace(/\/$/,'');
+    if(!['/nx/find-work/best-matches','/nx/find-work/most-recent'].includes(path))return;
+    readInbox(Date.now()).then(JobReposts.list).then(items=>reply({items}),()=>reply({error:true}));
+    return true;
+  }
   if(!popup&&m?.type==='watch-settings'){
     chrome.tabs.create({url:chrome.runtime.getURL('tracker.html#keywords')}).then(()=>reply({ok:true}),()=>reply({error:true}));return true;
   }
@@ -141,10 +147,13 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       await chrome.tabs.create({url:chrome.runtime.getURL('export.html')}); reply({ok:true}); return;
     }
     const now = Date.now();
+    if(m.type==='list'){
+      reply({jobs:Object.values((await readInbox(now)).jobs)});return;
+    }
     if (m.type === 'clear') {
       await Archive.log({type:'inbox-clear',at:now});
       await chrome.storage.local.remove('inbox');
-      reply({ jobs: [], added: [], baseline: true }); return;
+      reply({ok:true,baseline:true});return;
     }
     const inbox=await readInbox(now);
     const { jobs, feeds } = inbox, acknowledged = [], watchCandidates=[];
@@ -178,7 +187,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         observed.push({...j, postedAt, exactPostedAt, apiTimes});
       }
       if(observed.length)await Archive.log({type:'feed',at:now,feed:m.feed,...(inactive?{partial:true}:{}),jobs:observed});
-      if(inactive&&!observed.length){reply({saved:true});return;}
+      if(!observed.length){reply({saved:true,baseline});return;}
       feeds[m.feed] = now;
     } else if(m.type==='feed-times'){
       const changed=[];
@@ -212,13 +221,14 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
       }
       reply({acknowledged});return;
     } else if (m.type === 'review' && jobs[m.id]) {
+      if(jobs[m.id].reviewed===!!m.value){reply({ok:true});return;}
       jobs[m.id].reviewed = !!m.value;
       await Archive.log({type:'review',at:now,jobId:m.id,reviewed:!!m.value});
-    }
+    }else{reply({ok:true,baseline});return;}
     const alertPlan=await WatchAlerts.prepare(watchCandidates,now).catch(console.warn);
     await chrome.storage.local.set({ inbox });
     if(alertPlan)await WatchAlerts.notify(alertPlan).catch(console.warn);
-    reply({ jobs: Object.values(jobs), acknowledged, baseline });
+    reply({ok:true,baseline});
   }).catch(() => reply({ error: 'Could not save the inbox locally.' }));
   return true;
 });

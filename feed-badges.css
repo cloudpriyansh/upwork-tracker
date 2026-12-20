@@ -56,3 +56,7 @@
 }
 .seven-day-marker > button:hover { background: #ddf3e6; }
 .seven-day-marker > button:focus-visible { outline: 2px solid #248258; outline-offset: 2px; }
+.seven-day-bid-pill{display:inline-block;margin:4px 8px;padding:2px 7px;border-radius:6px;font-size:12px;font-weight:700}
+.seven-day-bid-pill.repost{background:#ffdf99;color:#57360c}
+.seven-day-bid-pill.worth{background:#a8f2d2;color:#13442e}
+.seven-day-bid-worthy{box-shadow:inset 4px 0 #33bd87}

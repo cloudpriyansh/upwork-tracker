@@ -248,13 +248,14 @@
       id = explicit || linked || pending?.id;
       root=shown(root,'.job-details-content')[0]||root;
     }
-    if (!id || !root || !jobEvidence.test(root.innerText)) return;
+    const rootText=root?.innerText;
+    if (!id || !rootText || !jobEvidence.test(rootText)) return;
     const candidates = [...root.querySelectorAll(titleSel)].filter(visible).map(n=>clean(n.innerText)).filter(t=>t && !notTitle.test(t));
     const title = candidates.find(t=>pending?.id===id && norm(t)===norm(pending.title)) || candidates[0];
     if (!title || (pending?.id===id && pending.title && !candidates.some(t=>norm(t)===norm(pending.title)))) return;
     // A router can update the URL before replacing the previous job's DOM.
-    if (lastSurface && lastSurface.id!==id && lastSurface.root===root && lastSurface.title===title && lastSurface.body===root.innerText && !(pending?.id===id && norm(pending.title)===norm(title))) return;
-    lastSurface = {id,root,title,body:root.innerText};
+    if (lastSurface && lastSurface.id!==id && lastSurface.root===root && lastSurface.title===title && lastSurface.body===rootText && !(pending?.id===id && norm(pending.title)===norm(title))) return;
+    lastSurface = {id,root,title,body:rootText};
     const v=start(id);box(root,id);paintPostTime(root,id);
     const data=extract(root,title,id);
     const scope=root.closest('[role="dialog"],[aria-modal="true"],.air3-slider')||root.closest('main')||root;
@@ -282,11 +283,24 @@
     clearTimeout(timer);timer=setTimeout(flush,220);
     maxTimer ??= setTimeout(flush,1200);
   }
+  const ownUI='[data-local-job-archive],.seven-day-post-time,.seven-day-marker,.seven-day-bid-pill,[data-seven-day-proposal]';
+  function detailChanged(changes){
+    const known=idFrom(location.pathname)||modalId()||pending||visit;
+    return changes.some(c=>{
+      const target=c.target.nodeType===1?c.target:c.target.parentElement;
+      if(target?.closest(ownUI))return false;
+      const nodes=[...c.addedNodes,...c.removedNodes];
+      if(nodes.length&&nodes.every(n=>n.nodeType===1&&n.matches(ownUI)))return false;
+      if(!known)return !!target?.closest(drawerSel)||nodes.some(n=>n.nodeType===1&&(n.matches(drawerSel)||n.querySelector(drawerSel)));
+      if(lastSurface?.root.isConnected&&target&&lastSurface.root.contains(target))return true;
+      return !!target?.closest(drawerSel+',main,[role="main"],'+sectionSel)||nodes.some(n=>n.nodeType===1&&(n.matches(drawerSel+',main,'+sectionSel)||n.querySelector(drawerSel+',main,'+sectionSel)));
+    });
+  }
   function route() {
     active=!!(idFrom(location.pathname)||listing()||modalId());
     if (!active) { observer?.disconnect();observer=null;visit=pending=lastSurface=null;clearBox();return; }
     if (!observer) {
-      observer=new MutationObserver(schedule);
+      observer=new MutationObserver(changes=>{if(detailChanged(changes))schedule();});
       observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-hidden','aria-expanded','open','class','datetime']});
     }
     const opening=idFrom(location.pathname) || (listing() && modalId());
