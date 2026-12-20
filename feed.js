@@ -131,6 +131,21 @@ const JobInbox=(() => {
     }
   });
   function show(){
+    const focus=surface?.activeElement, row=focus?.closest('details,.notice');
+    const list=surface?.querySelector('main');
+    const index=row?[...list.children].indexOf(row):-1;
+    const group=focus?.closest('nav');
+    const buttonIndex=group?[...group.children].indexOf(focus):-1;
+    renderInbox();
+    if(!opened||!focus||focus.isConnected&&!focus.closest('[hidden]'))return;
+    const rows=[...list.children], next=rows.find(n=>row?.dataset.jobId&&n.dataset.jobId===row.dataset.jobId)
+      ||rows[Math.min(index,rows.length-1)];
+    const controls='summary,button,a';
+    const pos=row?[...row.querySelectorAll(controls)].indexOf(focus):-1;
+    const target=group?.children[buttonIndex]||next?.querySelectorAll(controls)[pos]||next?.querySelector(controls);
+    (target||surface.querySelector('.panes [aria-pressed=true]')).focus({preventScroll:true});
+  }
+  function renderInbox(){
     if(!surface)return;
     const panel=surface.querySelector('section'), launcher=surface.querySelector('.launcher');
     const alert=surface.querySelector('.watch-alert'),hits=jobs.filter(j=>JobTracking.alertMatch(j,alertsSince,watchMatch));
@@ -156,8 +171,10 @@ const JobInbox=(() => {
       b.textContent=b.dataset.kind==='alerts'?'Job alerts ('+newAlerts.length+' new)':'Upwork ('+newNotices.length+' new)';
     }
     for(const sel of ['.caption','.feeds','.views','.signal-bar','footer'])surface.querySelector(sel).hidden=onNotices;
+    surface.querySelector('.filter-toggle').hidden=onNotices;
+    surface.querySelector('.filter-toggle').textContent=mode+' · '+(source?JobTracking.labels[source]:'Both feeds')+' · '+activity;
     const all=surface.querySelector('.mark-all');
-    all.hidden=!fresh.size;all.textContent='Mark all seen ('+fresh.size+') · both feeds';
+    all.hidden=onNotices||!fresh.size;all.textContent='Mark all seen ('+fresh.size+') · both feeds';
     const newAtRender=[...fresh];all.onclick=()=>markSeen(newAtRender,'all');
     const feeds=surface.querySelector('.feeds'), nav=surface.querySelector('.views'), list=surface.querySelector('main');
     const key=[pane,noticeKind,source,mode,activity].join('|'),sameView=viewKey===key;
@@ -245,7 +262,7 @@ const JobInbox=(() => {
       card.dataset.jobId=j.id;card.open=expanded.has(j.id);
       if(fresh.has(j.id)){
         card.classList.add('highlight-job');tags.append(el('span','New','new-pill'));
-        const seen=el('button','Mark seen','mark-one');seen.type='button';seen.title='Clear the New highlight for this job';
+        const seen=el('button','Mark seen','mark-one');seen.type='button';seen.setAttribute('aria-label','Mark seen: '+j.title);seen.title='Clear the New highlight for this job';
         seen.onclick=e=>{e.preventDefault();e.stopPropagation();markSeen([j.id],'one');};tags.append(seen);
       }
       for(const t of [j.signal.v.applicationStatus==='applied'?'Applied':j.signal.v.applicationStatus==='can-apply'?'Can apply':null,j.priority?'Priority':j.promising?'New client · review':null,j.reviewed?'Reviewed':null].filter(Boolean))tags.append(el('span',t));
@@ -258,11 +275,11 @@ const JobInbox=(() => {
       const when=j.postedAt?new Date(j.postedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):null;
       const meta=el('small',[when?(j.exactPostedAt?'Posted ':'Posted about ')+when:'Posting time unknown',j.payment||'Payment unknown',j.budget||'Budget unknown',j.proposals].filter(Boolean).join(' · '));
       if(j.apiTimes?.publishedOn)meta.title='Upwork publication time (UTC): '+j.apiTimes.publishedOn;
-      title.append(tags,feedBadges.riskLine(j),meta);
-      const signals=InsightUI.signals(j.signal);if(signals)title.append(signals);
-      card.append(title,InsightUI.panel(j.signal));
+      title.append(meta,tags,feedBadges.riskLine(j));
+      const signals=InsightUI.signals(j.signal);
+      card.append(title);if(signals)card.append(signals);card.append(InsightUI.panel(j.signal));
       card.append(el('p',j.description||'No description shown on the feed.'),
-        el('small',[j.signal.c.spent==null?j.spend:null,j.signal.hireRate==null&&j.hire!=null?j.hire+'% hire rate':null,j.fit?'Matches your keywords':'No keyword match'].filter(Boolean).join(' · ')),
+        el('small',[j.signal.c.spent==null?j.spend:null,j.signal.hireRate==null&&j.hire!=null?j.hire+'% hire rate':null,watchMatch(j)?'Matches your watch keywords':null,j.fit?'Built-in automation fit':null].filter(Boolean).join(' · ')),
         el('small',[...j.sources, 'Last seen '+new Date(j.last).toLocaleDateString()].join(' · ')));
       const actions=el('div','','actions'), link=el('a','Open job ↗');link.href=j.url;link.target='_blank';link.rel='noopener noreferrer';
       const review=el('button',j.reviewed?'Remove review mark':'Mark reviewed');
@@ -310,7 +327,7 @@ const JobInbox=(() => {
     const bar=el('div','','signal-bar'),label=el('label','Client activity'),select=el('select','','signal-select');
     select.id='activity-filter';label.htmlFor=select.id;select.onchange=()=>{activity=select.value;show();surface.querySelector('main').scrollTop=0;};
     bar.append(label,select,el('small','','coverage'));views.after(bar);
-    const all=el('button','','mark-all');all.type='button';bar.append(all);
+    const all=el('button','','mark-all');all.type='button';surface.querySelector('main').before(all);
     surface.append(el('style','.mark-all{grid-column:1/-1;justify-self:start;font-size:12px;font-weight:600}.mark-one{font-size:12px;padding:1px 7px}.tags{align-items:center}'));
     surface.append(el('style','.signal-bar{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 10px;padding:5px 13px 10px;border-top:1px solid var(--line);font-size:12px}.signal-select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:4px}.coverage{grid-column:1/-1;font-size:11px}.pulse{color:var(--accent);font-weight:650}.intel{margin:9px 0;padding:8px 10px;background:color-mix(in srgb,var(--accent) 6%,var(--paper));border-radius:8px}.intel strong{display:block;font-size:12px}.intel dl{display:grid;grid-template-columns:auto 1fr;gap:2px 5px;margin:3px 0 8px;font-size:12px}.intel dt{color:var(--soft)}.intel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.intel small{margin:3px 0}'));
     surface.querySelector('header').title='Seven Day Job Inbox v'+chrome.runtime.getManifest().version;
@@ -318,15 +335,41 @@ const JobInbox=(() => {
     surface.append(el('style','section{width:min(450px,calc(100vw - 36px))}main>details{padding:13px 15px}summary{font-size:15px;overflow-wrap:anywhere}.decision{margin-top:7px;padding:8px 10px;border-inline-start:4px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--soft) 8%,var(--paper));font-size:13px}.decision[data-kind=count]{border-color:var(--accent)}.decision[data-kind=stage]{border-color:light-dark(#5263b7,#a3adff)}.decision[data-kind=review]{border-color:light-dark(#986823,#d9ad67)}.decision-open{font-size:15px}.decision small{margin:1px 0 0}.decision-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}.decision-grid>div{background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:4px 6px}.decision-grid strong{font-variant-numeric:tabular-nums}.decision[data-kind=unknown]:not(:has(.decision-grid)){background:none;padding:1px 6px}.decision[data-kind=unknown] .decision-open{font-size:13px}'));
     surface.append(el('style','section:not([hidden]){display:flex;flex-direction:column;max-height:calc(100dvh - 86px)}section> :not(main){flex-shrink:0}main{min-height:0}.caption{padding:0 13px;font-weight:600}.feeds,.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px 10px}.views{grid-template-columns:repeat(4,minmax(0,1fr));padding-bottom:9px}.feeds button,.views button{padding:6px 2px;line-height:1.25;font-size:12px}.count{display:block;font-weight:700;font-variant-numeric:tabular-nums}'));
     surface.append(el('style','.views{grid-template-columns:repeat(3,minmax(0,1fr))}.watch-edit{margin:8px 13px;font-size:12px}.bid-worthy{box-shadow:inset 4px 0 #33bd87}.tags .bid-pill{background:#a8f2d2;color:#13442e}.tags .repost-pill{background:#ffdf99;color:#57360c}'));
-    surface.querySelector('.launcher').onclick=()=>{
+    const launcher=surface.querySelector('.launcher'),panel=surface.querySelector('section');
+    panel.id='job-inbox';launcher.setAttribute('aria-controls',panel.id);
+    const toggle=el('button','','filter-toggle');
+    toggle.type='button';toggle.setAttribute('aria-expanded','false');
+    toggle.onclick=()=>{
+      const open=panel.classList.toggle('filters-open');
+      toggle.setAttribute('aria-expanded',String(open));
+    };
+    panes.after(toggle);
+    surface.append(el('style',`
+      .filter-toggle{margin:9px 13px;text-align:left;font-size:13px;font-weight:600;padding:8px 10px}
+      .filter-toggle:after{content:'Filters ▾';float:right;color:var(--accent)}
+      .filters-open .filter-toggle:after{content:'Hide ▴'}
+      section:not(.filters-open) :is(.caption,.feeds,.views,.signal-bar){display:none}
+      section.filters-open{overflow:auto}
+      .filters-open main{min-height:min(150px,35vh)}
+      .filters-open .filter-toggle{margin-bottom:4px}
+      .mark-all{align-self:flex-start;margin:0 13px 8px;color:var(--accent)}
+      .tags:not(:empty){margin-top:6px;gap:7px}
+      .tags span{font-size:12px}
+      .mark-one{margin-left:auto;min-height:26px}
+      .panes{padding-top:0}
+      footer{flex-wrap:wrap;gap:6px}
+      button:focus-visible,summary:focus-visible,a:focus-visible{outline-offset:2px}
+    `));
+    let firstOpen=true;
+    launcher.onclick=()=>{
       opened=!opened;
       if(opened&&pane==='notices')loadNotices();
-      if(opened&&fresh.size){source='';mode='New';activity='All activity';}
-      else if(opened&&mode==='New')mode='History';
+      if(opened&&firstOpen){mode=fresh.size?'New':'History';firstOpen=false;}
+      if(opened)queueMicrotask(()=>panes.querySelector('[aria-pressed=true]')?.focus());
       show();
     };
     const reset=surface.querySelector('.clear'), backup=el('button','Export archive');
-    reset.parentElement.firstChild.textContent='7-day inbox';reset.textContent='Reset inbox';reset.before(backup);
+    reset.parentElement.firstChild.textContent='7-day view · archive kept locally';reset.textContent='Reset view';reset.before(backup);
     backup.onclick=async()=>{try{if(!(await send('export'))?.ok)throw Error();}catch{status='Could not open the local export.';show();}};
     reset.onclick=async()=>{if(!confirm('Reset the seven-day inbox? Your lifetime archive will be kept.'))return;const g=gen;try{const r=await send('clear');if(g!==gen)return;if(r.error)throw Error();stop();waiting=false;cleared=true;beforeLoad=null;loads=0;checked.clear();jobs=[];fresh.clear();feedBadges.update(null);status='Inbox reset. Archive kept.';}catch{if(g===gen)status='Could not reset inbox.';}if(g===gen)show();};
     host.addEventListener('keydown',e=>{if(e.key==='Escape'){opened=false;show();surface.querySelector('.launcher').focus();}});
@@ -393,7 +436,7 @@ const JobInbox=(() => {
     jobs=[];bidItems={};bidSignature='';viewKey='';fresh=new Set();checked=new Map();beforeLoad=null;loads=0;cleared=false;mode='New';opened=false;status=onJob?'Saved jobs · last 7 days':'Waiting for job cards…';
     pane=view==='notifications'?'notices':'jobs';
     noticeKind=view==='notifications'?'upwork':'alerts';
-    alertStatus='';
+    source='';activity='All activity';alertStatus='';
     if(view==='notifications')status='Saved jobs · last 7 days';
     mount();loadLocal();loadNotices();if(feed)wait();
   }
@@ -408,6 +451,6 @@ const JobInbox=(() => {
     const modal=document.querySelector('dialog[open]:modal');
     if(modal&&!modal.contains(host))modal.append(host);
     if(!opened)surface.querySelector('.launcher').click();
-    surface.querySelector('.launcher').focus({preventScroll:true});
+    surface.querySelector('.panes [aria-pressed=true]')?.focus({preventScroll:true});
   }};
 })();

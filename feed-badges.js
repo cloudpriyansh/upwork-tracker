@@ -31,12 +31,13 @@ const feedBadges=(()=>{
     if(Number.isFinite(spent))reasons.push(m?j.spend:'$'+spent.toLocaleString()+' spent');
     if(Number.isFinite(rate))reasons.push(rate+'% hired'+(c.posted?' across '+c.posted+' posts':''));
     const poorHistory=c.posted>=5&&c.withHires===0;
-    const high=poorHistory||verified===false&&spent===0;
-    const low=verified===true&&spent>=1000&&rate>=50;
+    const high=poorHistory;
+    if(high)reasons.push('0 of '+c.posted+' posts had a hire');
+    const low=verified===true&&spent!=null&&spent>=1000&&rate>=50;
     const level=high?'High':low?'Low':spent>0||c.posted>=5?'Review':'Unknown';
-    if(level==='Unknown')reasons.push('Limited history');
+    if(level==='Unknown'&&!reasons.length)reasons.push('No client data saved');
     if(level==='Review'&&rate==null)reasons.push('Hire rate unknown');
-    const result={level,label:level==='Review'?'Review client':level==='Unknown'?'Insufficient history':level+' inactivity risk',why:reasons.join(' · ')};
+    const result={level,label:level==='Review'?'Review client':level==='Unknown'?'Limited history':level+' inactivity risk',why:reasons.join(' · ')};
     risks.set(j.id,result);return result;
   }
   function riskLine(j,line=document.createElement('span')){

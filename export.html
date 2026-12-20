@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Export job archive</title>
-<style>html{color-scheme:light dark;font:16px/1.5 system-ui}main{max-width:34rem;margin:10vh auto;padding:1rem}button{background:#166345;color:white;border:0;border-radius:.5rem;padding:.65rem 1rem;font:inherit;cursor:pointer}button:disabled{opacity:.6}</style></head>
+<style>html{color-scheme:light dark;font:16px/1.5 system-ui}main{max-width:34rem;margin:10vh auto;padding:1rem}button{background:#166345;color:white;border:0;border-radius:.5rem;padding:.65rem 1rem;font:inherit;cursor:pointer}button:disabled{opacity:.6}main{padding:2rem;border:1px solid #78948866;border-radius:18px}progress{display:block;width:100%;accent-color:#168052;margin:1rem 0}progress[hidden]{display:none}small{display:block;margin-top:1rem}</style></head>
 <body><main><h1>Export job archive</h1><p>Download all saved feed observations and job visits, including older versions. Nothing is sent anywhere. The file can contain client and freelancer information; keep it private.</p>
-<button id="save">Save lifetime archive (.jsonl)</button><p id="status" role="status"></p></main><script src="archive.js"></script><script src="export.js"></script></body></html>
+<p>The inbox shows seven days. Resetting that view does not erase this lifetime archive.</p>
+<button id="save">Save lifetime archive (.jsonl)</button><progress id="progress" aria-label="Observations exported" hidden></progress><small id="last"></small><p id="status" role="status"></p></main><script src="archive.js"></script><script src="export.js"></script></body></html>

@@ -210,9 +210,9 @@
       const after=a.parentElement.matches('td.job-info > .cell-content-wrapper')?a.parentElement:a;
       if(after.nextElementSibling!==b)after.after(b);
       const r=rowData[id]||{},o=r.opens,s=r.short,x=r.archived;
-      const label=(r.connects??'–')+' Connects'+(r.source==='at send'?' at send':r.connects==null&&r.boostBid!=null?' spent ('+r.boostBid+' bid to boost)':'')+
-        ' · Job: '+(o?.n??'–')+(o?.stage?' in Opened':' opened')+(r.openStage?' ('+r.openStage.n+' in stage)':'')+
-        ' · '+(s?.n??'–')+(s?.stage?' in Shortlisted':' shortlisted')+(r.shortStage&&r.shortStage.n!==s?.n?' ('+r.shortStage.n+' in stage)':'')+
+      const label='Your proposal: '+(r.connects==null?'spend unknown'+(r.boostBid!=null?' ('+r.boostBid+' bid to boost)':''):r.connects+' Connects'+(r.source==='at send'?' at send':r.source==='receipts'?' net':''))+
+        ' · All applicants: '+(o?o.n+(o.stage?' in Opened':' opened'):'opens unknown')+(r.openStage?' ('+r.openStage.n+' in stage)':'')+
+        ' · '+(s?s.n+(s.stage?' in Shortlisted':' shortlisted'):'shortlist unknown')+(r.shortStage&&r.shortStage.n!==s?.n?' ('+r.shortStage.n+' in stage)':'')+
         (x?' · '+x.n+(x.stage?' in Archived':' archived'):'');
       if(!b.firstElementChild){
         const view=el('span'),chip=el('span');view.className='seven-day-proposal-view';chip.className='seven-day-proposal-change';
@@ -286,7 +286,7 @@
     const ex=Math.max(r.viewExact||0,native.viewExact?.n||0,ProposalPage.exact(a.lastView)||0);
     const rel=native.viewLabel&&(!r.viewLabel||native.viewLabel.at>=r.viewLabel.at)?native.viewLabel:r.viewLabel;
     const changes=currentSignals(r);
-    const hiring=Object.fromEntries(ProposalPage.hiring.map(k=>[k,r[k]??native[k]?.n??a[k]??'–']));
+    const hiring=Object.fromEntries(ProposalPage.hiring.map(k=>[k,native[k]?.n??r[k]??a[k]??'–']));
     const mine=document.querySelector('[data-test="proposal-viewed-status"]')?.textContent.trim();
     const pairs=[
       ['Applied',d.submitted?fmt(d.submitted):q?'Confirmed locally '+fmt(q.confirmed):d.day?d.day+' · exact time not reported':'Exact time not reported'],
@@ -297,18 +297,36 @@
       ...(record.pending?[['At send click (unconfirmed)',(record.pending.total??'Unknown')+' Connects · '+fmt(record.pending.at)+' · not counted as spent']]:[]),
       ['Client last viewed this job',ProposalPage.viewText(ex,rel,fmt)],
       ...(changes.length?[['Recent client changes',changes.map(s=>activityLine(s,fmt)).join('\n')]]:[]),
-      ['Job activity',(a.opened??(!r.opens?.stage?r.opens?.n:null)??'–')+' ever opened · '+(r.openStage?.n??(r.opens?.stage?r.opens.n:null)??a.stageOpened??'–')+' in Opened now · '+(r.short?.n??a.shortlisted??'–')+(r.short?.stage?' in Shortlisted now':' shortlisted')+(r.shortStage&&r.shortStage.n!==r.short?.n?' ('+r.shortStage.n+' in stage)':'')+
-        (r.archived?' · '+r.archived.n+(r.archived.stage?' in Archived now':' archived'):'')],
+      ['All applicants · saved counts',(a.opened??(!r.opens?.stage?r.opens?.n:null)??'–')+' ever opened · '+(r.openStage?.n??(r.opens?.stage?r.opens.n:null)??a.stageOpened??'–')+' in Opened · '+(r.short?.n??a.shortlisted??'–')+(r.short?.stage?' in Shortlisted':' shortlisted')+(r.shortStage&&r.shortStage.n!==r.short?.n?' ('+r.shortStage.n+' in stage)':'')+
+        (r.archived?' · '+r.archived.n+(r.archived.stage?' in Archived':' archived'):'')],
       ['Hiring activity',ProposalPage.hiring.map(k=>hiring[k]+' '+k).join(' · ')],
       ['Last individual open / shortlist / interview','Event times not reported by these job totals']
     ];
     const next=JSON.stringify(pairs);
     if(host?.isConnected&&signature===next)return;
+    const prior=host?.shadowRoot,expanded=prior?.querySelector('details')?.open;
+    const focus=prior?.activeElement?.localName;
     signature=next;host?.remove();host=el('section');host.id='seven-day-proposal';const sh=host.attachShadow({mode:'open'});
     sh.append(el('style',':host{display:block;margin:12px 0 20px}section{font:14px/1.5 system-ui;color:#172e27;background:#f4faf6;border:1px solid #bad7c5;border-radius:12px;padding:14px 18px}h2{font-size:16px;margin:0 0 8px}dl{display:grid;grid-template-columns:minmax(10rem,auto) 1fr;gap:5px 16px;margin:0}dt{color:#40594e}dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}a{display:inline-block;margin-top:10px;color:#165e40}@media(max-width:550px){dl{display:block}dd{margin-bottom:6px}}'));
     const box=el('section'),dl=el('dl');box.append(el('h2','Proposal tracker'),dl);
-    for(const [k,v] of pairs)dl.append(el('dt',k),el('dd',v));
-    const link=el('a','View Connects receipts on Upwork');link.href='/nx/plans/connects/history';link.target='_blank';link.rel='noopener';box.append(link);sh.append(box);heading.after(host);
+    sh.append(el('style',`
+      section{background:light-dark(#f7faf8,#192620);color:light-dark(#172e27,#eef8f2);border-color:light-dark(#c1d9cb,#445e50)}
+      dt{color:light-dark(#40594e,#b4cebf)}a,summary{color:light-dark(#165e40,#a7edc5)}
+      dl{grid-template-columns:minmax(9rem,13rem) minmax(0,1fr);gap:8px 16px}
+      details{border-top:1px solid #80968a66;margin-top:13px;padding-top:10px}
+      summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:12px}
+      @media(max-width:600px){dl{display:block}}
+    `));
+    const more=el('details'),extra=el('dl');
+    more.open=!!expanded;more.append(el('summary','Connects, hiring and observation details'),extra);
+    const visible=['Applied','Your proposal','Client last viewed this job','Recent client changes','All applicants · saved counts'];
+    for(const [k,v] of pairs)(visible.includes(k)?dl:extra).append(el('dt',k),el('dd',v));
+    const timestamps=[['Opened',r.openStage||r.opens],['Shortlisted',r.short],['Archived',r.archived]]
+      .filter(([,s])=>s?.at).map(([name,s])=>name+' · '+fmt(s.at));
+    if(timestamps.length)extra.append(el('dt','Counts observed'),el('dd',timestamps.join('\n')));
+    box.append(more);
+    const link=el('a','View Connects receipts on Upwork');link.href='/nx/plans/connects/history';link.target='_blank';link.rel='noopener';more.append(link);sh.append(box);heading.after(host);
+    if(focus==='summary'||focus==='a')sh.querySelector(focus)?.focus({preventScroll:true});
   }
   function scan(){
     if(location.href!==route){

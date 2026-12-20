@@ -33,7 +33,7 @@ const WatchAlerts=(()=>{
     return {since,fresh};
   }
   return {prepare,test:()=>desktop('job-inbox:test','Job Inbox · Test alert','If you can see this on your desktop, job-match banners can reach your laptop.'),async notify(plan){
-    if(!plan)return;
+    if(!plan||(await chrome.storage.local.get('desktopEnabled')).desktopEnabled===false||!await chrome.permissions.contains({permissions:['notifications']}))return;
     const {since,fresh}=plan;
     const sent=await chrome.storage.local.get(fresh.map(j=>prefix+j.id));
     for(const j of fresh){

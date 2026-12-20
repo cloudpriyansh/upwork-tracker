@@ -6,13 +6,16 @@
     const notificationCalls=[...rows.values()].filter(r=>r.category==='Notifications').reduce((a,r)=>a+r.calls,0);
     $('state').textContent=(until?'Recording · ends '+new Date(until).toLocaleTimeString():note)+' · '+n+' calls · '+rows.size+' operations · '+notificationCalls+' notification calls';
     $('start').disabled=!!until;$('stop').disabled=!until;$('save').disabled=!n;$('clear').disabled=!n&&!until;
-    const open=new Set([...$('list').querySelectorAll('details[open]')].map(x=>x.dataset.key));$('list').replaceChildren();
+    const existing=new Map([...$('list').children].map(d=>[d.dataset.key,d]));
     for(const [key,r] of rows){
       if($('filter').value!=='All'&&r.category!==$('filter').value)continue;
-      const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('pre');
-      d.dataset.key=key;d.open=open.has(key);s.textContent=r.category+' · '+r.method+' '+r.operation+' · '+r.calls+'× · HTTP '+Object.keys(r.statuses).join('/');
-      p.textContent=JSON.stringify(r,null,2);d.append(s,p);$('list').append(d);
+      let d=existing.get(key);existing.delete(key);
+      if(!d){d=document.createElement('details');d.dataset.key=key;d.append(document.createElement('summary'),document.createElement('pre'));$('list').append(d);}
+      const [s,p]=d.children;
+      s.textContent=r.category+' · '+r.method+' '+r.operation+' · '+r.calls+'× · HTTP '+Object.keys(r.statuses).join('/');
+      p.textContent=JSON.stringify(r,null,2);
     }
+    for(const d of existing.values())d.remove();
   }
   function stop(reason='Stopped'){
     if(until){net.onRequestFinished.removeListener(record);net.onNavigated.removeListener(navigate);end=now();}
@@ -55,7 +58,7 @@
     });
   };
   $('stop').onclick=()=>stop();
-  $('clear').onclick=()=>{stop();rows.clear();timeline.length=0;n=0;note='Cleared';render();};
+  $('clear').onclick=()=>{if(!confirm('Stop recording and clear this diagnostic session?'))return;stop();rows.clear();timeline.length=0;n=0;note='Cleared';render();};
   $('filter').onchange=render;
   $('save').onclick=()=>{
     const report={format:'upwork-api-review-v1',startedAt:new Date(start).toISOString(),through:new Date(end||now()).toISOString(),calls:n,operations:[...rows.values()],timeline};

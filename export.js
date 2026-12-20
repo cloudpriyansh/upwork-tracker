@@ -1,5 +1,8 @@
 const save = document.querySelector('#save'), statusLine = document.querySelector('#status');
 const result = req => new Promise((ok,no) => {req.onsuccess=()=>ok(req.result);req.onerror=()=>no(req.error);});
+const progress=document.querySelector('#progress'),last=document.querySelector('#last');
+const backup=at=>{if(at)last.textContent='Last completed save: '+new Date(at).toLocaleString();};
+chrome.storage.local.get('archiveSavedAt').then(v=>backup(v.archiveSavedAt));
 save.onclick = async () => {
   save.disabled=true;statusLine.textContent='';
   let writer;
@@ -17,6 +20,8 @@ save.onclick = async () => {
     const db=await Archive.db();
     const events=()=>db.transaction('events').objectStore('events');
     const end=(await result(events().openKeyCursor(null,'prev')))?.key || 0;
+    const total=end?await result(events().count(IDBKeyRange.upperBound(end))):0;
+    progress.max=total||1;progress.value=0;progress.hidden=false;
     await emit([{record:'manifest',schemaVersion:1,exportedAt:new Date().toISOString(),lastSequence:end}]);
     const seen=new Set();let after=0,count=0;
     while (after<end) {
@@ -29,7 +34,7 @@ save.onclick = async () => {
       keys.forEach(k=>seen.add(k));
       await emit([...snapshots.map(s=>({record:'snapshot',...s})),...batch.map(e=>({record:'event',...e}))]);
       count+=batch.length;after=batch.at(-1).sequence;
-      statusLine.textContent='Exporting '+count+' observations…';
+      progress.value=count;statusLine.textContent='Exporting '+count+' of '+total+' observations…';
     }
     if (writer) await writer.close();
     else {
@@ -37,9 +42,10 @@ save.onclick = async () => {
       const a=document.createElement('a');a.href=url;a.download=filename;a.click();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
-    statusLine.textContent='Exported '+count+' observations and '+seen.size+' distinct job snapshots.';
+    if(writer){const at=Date.now();backup(at);chrome.storage.local.set({archiveSavedAt:at}).catch(()=>{});}
+    statusLine.textContent=(writer?'Saved ':'Download requested for ')+count+' observations and '+seen.size+' distinct job snapshots.';
   } catch(e) {
     if (writer) {try{await writer.abort();}catch{}}
     statusLine.textContent=e.name==='AbortError'?'Export canceled.':'Export failed: '+e.message;
-  } finally {save.disabled=false;}
+  } finally {save.disabled=false;progress.hidden=true;}
 };

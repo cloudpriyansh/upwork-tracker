@@ -15,7 +15,7 @@ const ProposalPage=(()=>{
   }
   function viewText(ex,rel,fmt,compact=false){
     if(!rel)return ex?fmt(ex):'Not reported';
-    const agoLabel=compact?rel.n+' · shown '+fmt(rel.at):rel.n+' (as shown at '+fmt(rel.at)+')';
+    const agoLabel=compact?'At '+fmt(rel.at)+': '+rel.n:rel.n+' (as shown at '+fmt(rel.at)+')';
     if(!ex)return agoLabel;
     // Don't present an old exact event as the time of a newer relative observation.
     const age=rel.at-ex,m=rel.n.match(ago),unit=m&&(/^month/i.test(m[2])?30*units.d:/^year/i.test(m[2])?365*units.d:units[m[2][0].toLowerCase()]);
@@ -51,8 +51,8 @@ const ProposalPage=(()=>{
   }
   function read(root){
     const result={};
-    const panels=[...root.querySelectorAll('[data-test="proposals-insights-v2-job-activity"]')];
-    const panel=panels.find(p=>p.getClientRects().length)||panels[0];
+    const panels=[...root.querySelectorAll('[data-test="proposals-insights-v2-job-activity"],[data-test="proposals-insights-v2-job-activity-upsell"]')];
+    const panel=panels.find(p=>p.getClientRects().length&&/Last viewed by client/i.test(p.innerText))||panels.find(p=>p.getClientRects().length)||panels[0];
     if(panel){
       // The time is a sibling span, outside the accordion sections. Ignore the tooltip.
       for(const label of panel.querySelectorAll('span,dt')){
