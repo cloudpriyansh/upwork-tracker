@@ -157,11 +157,11 @@ const JobInbox=(() => {
     const newNotices=notices.filter(n=>!n.seen),newTotal=newNotices.length+newAlerts.length,onNotices=pane==='notices';
     launcher.textContent=(opened?'Close inbox':'Job inbox')+' · '+fresh.size+' new / '+jobs.length+' total'+
       (newTotal?' · '+newTotal+' new notification'+(newTotal===1?'':'s'):'')+
-      (active==='job-detail'||active==='notifications'||inDetails()?'':' · '+Math.min(loads,target())+'/'+target()+(loads>target()?'+':'')+' loads');
+      (!route()||inDetails()?'':' · '+Math.min(loads,target())+'/'+target()+(loads>target()?'+':'')+' loads');
     launcher.setAttribute('aria-expanded',String(opened));panel.hidden=!opened;
     if(!opened)return;
     surface.querySelector('.note').textContent=onNotices?((noticeKind==='upwork'?noticeError:alertStatus)||'Last 7 days · seen on this device only'):status;
-    for(const b of surface.querySelectorAll('.panes button')){
+    for(const b of surface.querySelectorAll('.panes button[data-pane]')){
       b.setAttribute('aria-pressed',String(b.dataset.pane===pane));
       b.textContent=b.dataset.pane==='jobs'?'Jobs ('+jobs.length+')':'Notifications ('+newTotal+' new)';
     }
@@ -284,7 +284,7 @@ const JobInbox=(() => {
       const actions=el('div','','actions'), link=el('a','Open job ↗');link.href=j.url;link.target='_blank';link.rel='noopener noreferrer';
       const review=el('button',j.reviewed?'Remove review mark':'Mark reviewed');
       review.onclick=async()=>{const g=gen;try{const r=await send('review',{id:j.id,value:!j.reviewed});if(r.error)throw Error(r.error);}catch{if(g===gen){status='Could not update review status.';show();}}};
-      actions.append(link,review);card.append(actions);batch.append(card);
+      actions.append(link,StudyMarker.button(j.id,j.title),review);card.append(actions);batch.append(card);
       for(const m of bid?.matches||[]){
         const ref=jobLink(m.id);
         if(ref){const row=el('small');ref.textContent='Similar: '+m.title+(m.applied?' · Applied':'')+(m.hired?' · Hire recorded':'')+' ↗';row.append(ref);actions.before(row);}
@@ -312,7 +312,7 @@ const JobInbox=(() => {
       const b=el('button');b.type='button';b.dataset.pane=id;
       b.onclick=()=>{pane=id;show();surface.querySelector('main').scrollTop=0;if(id==='notices')loadNotices();};panes.append(b);
     }
-    views.before(panes);
+    panes.append(StudyMarker.link());views.before(panes);
     const types=el('nav','','notice-types');types.setAttribute('aria-label','Notification sources');types.hidden=true;
     for(const id of ['alerts','upwork']){
       const b=el('button');b.type='button';b.dataset.kind=id;
@@ -356,7 +356,7 @@ const JobInbox=(() => {
       .tags:not(:empty){margin-top:6px;gap:7px}
       .tags span{font-size:12px}
       .mark-one{margin-left:auto;min-height:26px}
-      .panes{padding-top:0}
+      .panes{padding-top:0}.panes button{font-size:13px;padding:7px 4px;flex:auto}.panes button:last-child{color:var(--accent)}
       footer{flex-wrap:wrap;gap:6px}
       button:focus-visible,summary:focus-visible,a:focus-visible{outline-offset:2px}
     `));
@@ -425,7 +425,11 @@ const JobInbox=(() => {
     // The live feed opens a job at /<feed>/details/~id and then navigates back.
     // Do not start a second feed visit (or lose this visit's New count) on return.
     const underlying=location.pathname.match(/^\/nx\/find-work\/(best-matches|most-recent)\/details\/~[a-z0-9]+\/?$/i)?.[1];
-    const onJob=inDetails(),feed=onJob?null:route(),view=feed||(onJob?'job-detail':/^\/ab\/notifications\/?$/.test(location.pathname)?'notifications':null);
+    const onJob=inDetails(),feed=onJob?null:route();
+    // Upwork can switch routes without loading a new document. Outside the two
+    // supported feeds, discovery pages only display the locally saved inbox.
+    const discovery=/^\/nx\/(?:find-work|search\/jobs|save-jobs)(?:\/|$)/.test(location.pathname);
+    const view=feed||(onJob?'job-detail':/^\/ab\/notifications\/?$/.test(location.pathname)?'notifications':discovery?'saved':null);
     if(host&&host.parentElement!==document.body&&!host.closest('dialog:modal'))document.body.append(host);
     feedBadges.setFeed(feed);
     if(active&&host&&((onJob&&(underlying||route())===active)||view===active)){
@@ -437,7 +441,7 @@ const JobInbox=(() => {
     pane=view==='notifications'?'notices':'jobs';
     noticeKind=view==='notifications'?'upwork':'alerts';
     source='';activity='All activity';alertStatus='';
-    if(view==='notifications')status='Saved jobs · last 7 days';
+    if(!feed)status='Saved jobs · last 7 days';
     mount();loadLocal();loadNotices();if(feed)wait();
   }
   window.navigation?.addEventListener('navigatesuccess',navigate);

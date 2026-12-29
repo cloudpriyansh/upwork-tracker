@@ -184,6 +184,7 @@
       tracker.onclick=e=>{if(e.isTrusted)JobInbox.open();};
       expandButton.before(tracker);
     }
+    shadow.insertBefore(StudyMarker.button(id,heading.innerText,()=>root.querySelector('[data-test="Description"],[data-test="job-description"],[data-test="description"]')?.innerText||root.innerText.split(/\nSummary\s*\n/i)[1]?.slice(0,12000)),receipt);
     expandButton.onclick=e=>{if(e.isTrusted&&visit?.id===id&&root.isConnected)expand(root);};
     heading.after(toolsBox);
     const button=shadow.querySelector('.mark-detail-seen'),host=toolsBox;

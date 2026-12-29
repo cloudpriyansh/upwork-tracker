@@ -107,6 +107,13 @@ const feedBadges=(()=>{
       const isNew=!!job?.isNew&&job.last>now-7*86400000;
       if(isNew)marker(node,a,id);else if(marked.has(node))unmark(node);
       bidBadge(node,a,id);
+      const prior=node.querySelector('button[data-study]');
+      if(prior?.dataset.study!==id){
+        prior?.remove();
+        const study=StudyMarker.button(id,a.textContent.trim());
+        study.style.margin='5px 8px 5px 0';
+        (a.closest('h2,h3,h4')||a).before(study);
+      }
       const reviewed=Math.max(...[job?.last>now-7*86400000?job.apiTimes?.proposalReviewedAt:null,
         live?.proposalReviewedAt].map(t=>Date.parse(t)||0));
       const {kind,label,at}=JobInsights.openSignal(inbox?.insights?.[id],reviewed?new Date(reviewed).toISOString():null,now);
@@ -135,6 +142,7 @@ const feedBadges=(()=>{
   function refresh(){if(feed&&!document.hidden&&!frame)frame=requestAnimationFrame(draw);}
   function setFeed(next){
     if(feed===next)return;
+    document.querySelectorAll('button[data-study]').forEach(b=>b.remove());
     observer?.disconnect();cancelAnimationFrame(frame);frame=0;feed=next;
     for(const badge of badges.values())badge.remove();badges.clear();
     for(const line of riskNodes.values())line.remove();riskNodes.clear();

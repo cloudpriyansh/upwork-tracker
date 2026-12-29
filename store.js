@@ -1,4 +1,4 @@
-importScripts('archive.js','insights.js','notices.js','proposal-page.js','proposal-activity.js','proposal-store.js','tracking.js','watch-alerts.js','reposts.js');
+importScripts('study-store.js','archive.js','insights.js','notices.js','proposal-page.js','proposal-activity.js','proposal-store.js','tracking.js','watch-alerts.js','reposts.js');
 const week = 7 * 86400000;
 function mergeDates(previous,incoming){
   const dates={...(previous||{})};
@@ -64,6 +64,7 @@ async function indexDetail(m,kind,values,at){
   }
   entry[kind]=obs;
   await chrome.storage.local.set({inbox});
+  if(kind==='activity'||kind==='visible')await StudyStore.observe(m.jobId,entry,m.data).catch(console.warn);
 }
 chrome.runtime.onInstalled.addListener(() => Archive.migrate().catch(console.error));
 let badgeQueue=Promise.resolve();
@@ -83,6 +84,17 @@ chrome.runtime.onInstalled.addListener(()=>paintBadge());
 chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&(changes.inbox||changes[JobTracking.key]||changes[JobTracking.alertsKey]))paintBadge(changes.inbox?changes.inbox.newValue||null:undefined);});
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const popup=sender.id===chrome.runtime.id&&sender.url?.split('#')[0]===chrome.runtime.getURL('tracker.html');
+  const studyPage=sender.url?.split('#')[0]===chrome.runtime.getURL('study.html');
+  if(sender.id===chrome.runtime.id&&(studyPage||sender.url?.startsWith('https://www.upwork.com/'))&&['study-open','study-save'].includes(m?.type)){
+    if(m.id!=null&&!/^~[a-z0-9]{1,64}$/i.test(m.id))return;
+    if(m.type==='study-open'){
+      chrome.tabs.create({url:chrome.runtime.getURL('study.html')+(m.id?'#'+m.id:'')}).then(()=>reply({ok:true}),()=>reply({ok:false}));
+    }else{
+      if(!m.id||!!m.remove!==studyPage)return;
+      queue=queue.then(()=>StudyStore.change(m)).then(()=>reply({ok:true}),()=>reply({ok:false}));
+    }
+    return true;
+  }
   if(popup){
     if(m?.type==='test-watch-alert'){WatchAlerts.test().then(()=>reply({ok:true}),e=>reply({error:e.message||'Could not send desktop alert.'}));return true;}
     if(m?.type==='tracker-open'){paintBadge().then(()=>reply({ok:true}),()=>reply({error:true}));return true;}
